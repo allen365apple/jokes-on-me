@@ -1,7 +1,7 @@
 /*
-  最後更新：2026-12-17 02:11（台北）
+  最後更新：2026-12-17 03:08（台北）
   誰幫忙的：OpenBot／Claude
-  修改摘要：螢光筆調淺；小視窗改成名次清單＋底下小字
+  修改摘要：小視窗拖曳把手、跟著大小縮放的寬度、彈出＋名次依序滑入＋第一名掃光的動畫
 */
 :root {
   color-scheme: dark;
@@ -205,9 +205,45 @@ button:disabled { cursor: not-allowed; }
 .panel[data-mode="side"] { inset: 0 0 0 auto; max-height: none; padding: 1.3em 0.8em 1em 1em; border: 0; border-left: 0.14em solid var(--orange); border-radius: 0; background: #000; box-shadow: none; animation: side-in 0.4s ease both; }
 @keyframes side-in { from { opacity: 0; transform: translateX(20%); } }
 /* 右上角小視窗：放在標題右邊的空位，投影片不縮小 */
-.panel[data-mode="mini"] { top: 0.7%; right: 0.6%; width: calc(var(--mini-w, 15.6) * 1%); max-height: none; padding: 0.55em 0.7em 0.6em;
-  border-width: 0.1em; border-radius: 0.8em; background: rgba(0, 0, 0, 0.9); font-size: calc(var(--mini, 1.3) * 1em); gap: 0.35em; animation: mini-in 0.35s ease both; }
-@keyframes mini-in { from { opacity: 0; transform: translateY(-0.6em); } }
+/* 寬度用 em：跟著「小視窗大小」一起縮放 */
+.panel[data-mode="mini"] { top: 0.7%; right: 0.6%; width: calc(var(--mini-w, 12) * 1em); max-width: 46%; max-height: none; padding: 0.55em 0.7em 0.6em;
+  border-width: 0.1em; border-radius: 0.8em; background: rgba(0, 0, 0, 0.9); font-size: calc(var(--mini, 1.3) * 1em); gap: 0.35em; transform-origin: 85% 15%; }
+/* 直接拖曳：滑鼠移上去才出現四個角的把手；游標藏起來時把手也藏 */
+.panel[data-mode="mini"] { overflow: visible; cursor: grab; touch-action: none; user-select: none; }
+.panel[data-mode="mini"].dragging { cursor: grabbing; }
+.panel[data-mode="mini"]:hover, .panel[data-mode="mini"].dragging { outline: 0.08em dashed rgba(255, 255, 255, 0.55); outline-offset: 0.25em; }
+.grip { position: absolute; width: 0.85em; height: 0.85em; border: 0.12em solid var(--orange); border-radius: 0.2em; background: #000; opacity: 0; transition: opacity 0.15s; }
+.panel:hover .grip, .panel.dragging .grip { opacity: 1; }
+.grip[data-corner="nw"] { top: -0.5em; left: -0.5em; cursor: nwse-resize; }
+.grip[data-corner="se"] { bottom: -0.5em; right: -0.5em; cursor: nwse-resize; }
+.grip[data-corner="ne"] { top: -0.5em; right: -0.5em; cursor: nesw-resize; }
+.grip[data-corner="sw"] { bottom: -0.5em; left: -0.5em; cursor: nesw-resize; }
+.screen.idle .grip, .screen.idle .panel { outline: none !important; }
+.screen.idle .grip { opacity: 0 !important; }
+.panel:not([data-mode="mini"]) .grip { display: none; }
+
+/* 跳出動畫：螢光筆先畫完 → 視窗帶彈性浮出 → 名次一列一列滑進來 → 第一名掃過一道光 → 底下小字淡入 */
+.panel[data-mode="mini"][data-anim="on"] { animation: mini-pop 0.65s cubic-bezier(0.2, 0.9, 0.25, 1.15) 0.5s both, mini-glow 1.4s ease-out 0.75s both; }
+@keyframes mini-pop {
+  0% { opacity: 0; transform: translate(0.6em, -0.6em) scale(0.86); filter: blur(0.35em); }
+  60% { opacity: 1; filter: blur(0); }
+  100% { opacity: 1; transform: none; filter: none; }
+}
+@keyframes mini-glow { 0% { box-shadow: 0 0 0 0 rgba(255, 163, 51, 0.7); } 100% { box-shadow: 0 0 0 0.9em rgba(255, 163, 51, 0), 0 0.4em 1.6em rgba(0, 0, 0, 0.5); } }
+.panel[data-mode="mini"][data-anim="on"] ol li { opacity: 0; animation: row-in 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.panel[data-mode="mini"][data-anim="on"] ol li:nth-child(1) { animation-delay: 0.85s; }
+.panel[data-mode="mini"][data-anim="on"] ol li:nth-child(2) { animation-delay: 1s; }
+.panel[data-mode="mini"][data-anim="on"] ol li:nth-child(3) { animation-delay: 1.15s; }
+@keyframes row-in { from { opacity: 0; transform: translateX(1.4em); } to { opacity: 1; transform: none; } }
+.panel[data-mode="mini"] ol li:first-child { position: relative; overflow: hidden; border-radius: 0.3em; }
+.panel[data-mode="mini"][data-anim="on"] ol li:first-child::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(100deg, transparent 30%, rgba(255, 210, 140, 0.55) 50%, transparent 70%);
+  transform: translateX(-110%); animation: shine 0.9s ease-in-out 1.45s both;
+}
+@keyframes shine { to { transform: translateX(110%); } }
+.panel[data-mode="mini"][data-anim="on"] .foot, .panel[data-mode="mini"][data-anim="on"] .empty { animation: fade-in 0.5s ease 1.35s both; opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .panel[data-mode="mini"], .panel[data-mode="mini"] * { animation: none !important; opacity: 1 !important; } }
 .panel[data-mode="mini"] ol { gap: 0.2em; }
 .panel[data-mode="mini"] ol li { grid-template-columns: auto 1fr auto; column-gap: 0.45em; font-size: 1em; line-height: 1.3; }
 .panel[data-mode="mini"] ol li i { color: var(--orange); font-size: 0.78em; font-weight: 900; }

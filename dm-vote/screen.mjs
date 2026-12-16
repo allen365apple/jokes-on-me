@@ -1,15 +1,16 @@
-// 最後更新：2026-12-17 02:11（台北）
+// 最後更新：2026-12-17 03:08（台北）
 // 誰幫忙的：OpenBot／Claude
-// 修改摘要：右上角小視窗改成直接列第一、二、三名，人數放最下面小字；答案強調預設改螢光筆
+// 修改摘要：小視窗可直接用滑鼠拖曳移動、拖四個角縮放、雙擊還原；大小一個拉桿等比例縮放（快捷鍵 [ ]）；有層次的跳出動畫
 import { code, isRehearsal, sb, rpc, watchSession, store, $, $$, esc, secs, splitTitle, pickText } from "./shared.mjs?v=2";
 
 const KEY_STORE = `dmv:${code}:key`;
 const PREF_STORE = "dmv:screen:prefs";
-const DEFAULTS = { v: 3, offset: 0, qr: 30, panel: 1.8, panelW: 22, panelMode: "mini", panelPos: "tr", alpha: 0.86, maxNames: 30,
-  mini: 1.3, miniW: 15.6, emphasis: "marker", showPanel: true, showBadge: true, badge: 1.5, joinUrl: "" };
+const DEFAULTS = { v: 4, offset: 0, qr: 30, panel: 1.8, panelW: 22, panelMode: "mini", panelPos: "tr", alpha: 0.86, maxNames: 30,
+  mini: 1.3, miniW: 12, miniPos: null, miniAnim: true, emphasis: "marker", showPanel: true, showBadge: true, badge: 1.5, joinUrl: "" };
 
 let prefs = { ...DEFAULTS, ...store.get(PREF_STORE, {}) };
-if (prefs.v !== 3) prefs = { ...prefs, v: 3, panelMode: "mini", emphasis: "marker" };   // 舊設定：名單改右上角小視窗、強調改螢光筆
+if ((prefs.v || 0) < 3) prefs = { ...prefs, panelMode: "mini", emphasis: "marker" };   // 舊設定：名單改右上角小視窗、強調改螢光筆
+if ((prefs.v || 0) < 4) prefs = { ...prefs, v: 4, miniW: 12, miniAnim: true };        // 小視窗寬度改成跟著大小一起縮放
 let key = null;
 let st = null;            // 目前場次狀態
 let bank = [];            // 全部題目（含正解與圖檔）
@@ -163,12 +164,77 @@ function render() {
 
   if (st.phase === "lobby") { showSlide("cover.jpg"); drawQr(); }
   else if (st.phase === "open") showSlide(q?.slide_q);
-  else if (st.phase === "reveal") { showSlide(q?.slide_a); if (!panel.hidden) panel.innerHTML = panelHtml(results[st.qindex]); }
+  else if (st.phase === "reveal") {
+    showSlide(q?.slide_a);
+    if (!panel.hidden) {
+      const html = panelHtml(results[st.qindex]);
+      if (panel.dataset.html !== html) { panel.dataset.html = html; panel.innerHTML = html; }   // 內容沒變就不重畫，動畫才不會一直重播
+    }
+  }
   else { showSlide(null); finalEl.innerHTML = finalHtml(); }
 
   paintCounts();
   hud();
   if (consoleOpen) paintConsoleStatus();
+}
+
+// ── 小視窗：直接用滑鼠拖曳移動、拖四個角縮放、雙擊回到右上角 ──
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+function applyMiniPos() {
+  const custom = prefs.panelMode === "mini" && Array.isArray(prefs.miniPos);
+  panel.style.left = custom ? `${prefs.miniPos[0]}%` : "";
+  panel.style.top = custom ? `${prefs.miniPos[1]}%` : "";
+  panel.style.right = custom ? "auto" : "";
+}
+let drag = null;
+panel.addEventListener("pointerdown", (e) => {
+  if (prefs.panelMode !== "mini" || e.button !== 0) return;
+  e.preventDefault();
+  drag = { corner: e.target.closest(".grip")?.dataset.corner || null, x: e.clientX, y: e.clientY,
+    sr: stage.getBoundingClientRect(), pr: panel.getBoundingClientRect(), mini: prefs.mini };
+  panel.setPointerCapture(e.pointerId);
+  panel.classList.add("dragging");
+});
+panel.addEventListener("pointermove", (e) => {
+  if (!drag) return;
+  const { sr, pr, corner } = drag, dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+  let left = pr.left + dx, top = pr.top + dy, w = pr.width, h = pr.height;
+  if (corner) {
+    const east = corner.includes("e"), south = corner.includes("s");
+    const wantW = east ? pr.width + dx : pr.width - dx, wantH = south ? pr.height + dy : pr.height - dy;
+    let ratio = Math.abs(dx) >= Math.abs(dy) * (pr.width / pr.height) ? wantW / pr.width : wantH / pr.height;
+    ratio = clamp(drag.mini * ratio, 0.7, 2.6) / drag.mini;
+    w = pr.width * ratio; h = pr.height * ratio;
+    left = east ? pr.left : pr.right - w;
+    top = south ? pr.top : pr.bottom - h;
+    prefs.mini = Math.round(drag.mini * ratio * 100) / 100;
+    stage.style.setProperty("--mini", prefs.mini);
+  }
+  left = clamp(left, sr.left, sr.right - w);
+  top = clamp(top, sr.top, sr.bottom - h);
+  prefs.miniPos = [Math.round((left - sr.left) / sr.width * 1000) / 10, Math.round((top - sr.top) / sr.height * 1000) / 10];
+  applyMiniPos();
+});
+function endDrag() {
+  if (!drag) return;
+  drag = null;
+  panel.classList.remove("dragging");
+  store.set(PREF_STORE, prefs);
+  if (consoleOpen) syncPrefInputs();
+}
+panel.addEventListener("pointerup", endDrag);
+panel.addEventListener("pointercancel", endDrag);
+panel.addEventListener("dblclick", () => {
+  if (prefs.panelMode !== "mini") return;
+  prefs.mini = DEFAULTS.mini; prefs.miniW = DEFAULTS.miniW;
+  setPref("miniPos", null);
+});
+
+// 重播小視窗動畫（排練調整用）
+function replayPanel() {
+  if (panel.hidden) return say("公布答案時才看得到小視窗");
+  panel.hidden = true; void panel.offsetWidth; panel.hidden = false;
+  panel.innerHTML = panel.dataset.html || "";
 }
 
 // 答案頁上「比題目頁多出來的字」加強調；同一頁只畫一次，動畫才不會一直重來
@@ -230,7 +296,8 @@ function miniHtml(r) {
     numeric ? (Number(w.err) === 0 ? "猜中" : `差 ${Number(w.err)}`) : `${secs(w.ms)} 秒`}</small></li>`).join("");
   const foot = numeric ? `最接近答案的前三名・${r.answered} 人作答` : `答對 ${r.win_count} 人・${r.answered} 人作答`;
   const empty = r.answered ? (numeric ? "" : "沒有人答對") : "沒有人作答";
-  return `${rows ? `<ol>${rows}</ol>` : `<p class="empty">${empty}</p>`}<p class="foot">${foot}</p>`;
+  const grips = ["nw", "ne", "sw", "se"].map((c) => `<span class="grip" data-corner="${c}"></span>`).join("");
+  return `${rows ? `<ol>${rows}</ol>` : `<p class="empty">${empty}</p>`}<p class="foot">${foot}</p>${grips}`;
 }
 
 function panelHtml(r) {
@@ -270,7 +337,7 @@ function stepLabel() {
 }
 
 function hud() {
-  const parts = [isRehearsal ? `排練場 ${code}` : "", stepLabel(), "空白鍵 下一步・← 上一步・F 全螢幕・C 控制台・H 名單"];
+  const parts = [isRehearsal ? `排練場 ${code}` : "", stepLabel(), "空白鍵 下一步・← 上一步・F 全螢幕・C 控制台・H 名單・[ ] 小視窗大小"];
   if (loaded.total && loaded.done + loaded.failed < loaded.total) parts.push(`投影片載入中 ${loaded.done}／${loaded.total}`);
   else if (loaded.total) parts.push(loaded.failed ? `<span class="warn">投影片有 ${loaded.failed} 張載入失敗</span>` : `投影片 ${loaded.done} 張已載入`);
   if (!online) parts.push(`<span class="warn">連線中斷，重試中</span>`);
@@ -322,7 +389,9 @@ addEventListener("keydown", (e) => {
     return setPref("offset", Math.max(-80, Math.min(80, prefs.offset + (k === "ArrowUp" ? -1 : 1))));
   }
   const map = { " ": next, ArrowRight: next, PageDown: next, ArrowLeft: back, PageUp: back, f: toggleFullscreen,
-    h: () => setPref("showPanel", !prefs.showPanel), Home: () => setPref("offset", 0) };
+    h: () => setPref("showPanel", !prefs.showPanel), Home: () => setPref("offset", 0),
+    "[": () => setPref("mini", Math.max(0.8, Math.round((prefs.mini - 0.1) * 10) / 10)),
+    "]": () => setPref("mini", Math.min(2.4, Math.round((prefs.mini + 0.1) * 10) / 10)) };
   if (!map[k]) return;
   e.preventDefault();
   if (!e.repeat) map[k]();
@@ -350,6 +419,8 @@ function applyPrefs() {
   panel.dataset.mode = prefs.panelMode;
   stage.style.setProperty("--mini", prefs.mini);
   stage.style.setProperty("--mini-w", prefs.miniW);
+  panel.dataset.anim = prefs.miniAnim ? "on" : "off";
+  applyMiniPos();
 }
 function setPref(name, value) {
   prefs[name] = value;
@@ -403,8 +474,14 @@ function buildConsole() {
       <span>名單擺法</span>
       <select data-pref="panelMode"><option value="mini">右上角小視窗（投影片不縮小）</option><option value="side">放右側（投影片縮小讓位）</option><option value="over">大視窗疊在投影片上</option></select>
     </div>
-    ${slider("mini", "小視窗字體", 0.9, 2, 0.05)}
-    ${slider("miniW", "小視窗寬度", 12, 26, 0.2)}
+    ${slider("mini", "小視窗大小", 0.8, 2.4, 0.05)}
+    ${slider("miniW", "小視窗寬度", 9, 18, 0.1)}
+    <div class="row">
+      <label><input type="checkbox" data-pref="miniAnim" /> 小視窗跳出動畫</label>
+      <button id="c-replay">重播一次</button>
+    </div>
+    <div class="row"><button id="c-mini-reset">小視窗回到右上角</button></div>
+    <p>也可以直接在畫面上操作：<b>拖曳小視窗</b>移動位置，<b>拖四個角</b>放大縮小，<b>雙擊</b>回到右上角。快捷鍵 <kbd>[</kbd> 縮小、<kbd>]</kbd> 放大。放太大可能蓋到標題右邊的字。</p>
     <div class="row">
       <span>答案強調</span>
       <select data-pref="emphasis"><option value="marker">螢光筆</option><option value="glow">橘色外框閃動</option><option value="spot">聚光燈（其他地方變暗）</option><option value="zoom">放大跳出</option><option value="none">不強調</option></select>
@@ -488,6 +565,8 @@ cons.addEventListener("click", async (e) => {
   else if (id === "c-jump-reveal") act("dmv_host_goto", { p_phase: "reveal", p_qindex: qi });
   else if (id === "c-lobby") act("dmv_host_goto", { p_phase: "lobby", p_qindex: 0 });
   else if (id === "c-final") act("dmv_host_goto", { p_phase: "final", p_qindex: Math.max(0, bank.length - 1) });
+  else if (id === "c-replay") replayPanel();
+  else if (id === "c-mini-reset") { prefs.mini = DEFAULTS.mini; prefs.miniW = DEFAULTS.miniW; setPref("miniPos", null); }
   else if (id === "c-defaults") { prefs = { ...DEFAULTS, joinUrl: prefs.joinUrl }; markKey = ""; setPref("offset", 0); }
   else if (id === "c-copy") { try { await navigator.clipboard.writeText(joinUrl()); say("已複製"); } catch { say("複製失敗，請手動選取上面的網址"); } }
   else if (id === "c-players-load") loadPlayers();
