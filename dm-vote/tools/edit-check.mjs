@@ -1,6 +1,6 @@
-// 最後更新：2026-12-17 03:41（台北）
+// 最後更新：2026-12-17 03:43（台北）
 // 誰幫忙的：OpenBot／Claude
-// 修改摘要：Q12 檢查改成只有發明欄位（不列叫過的暱稱與例子）
+// 修改摘要：Q10 說明改短版、說明放在投影片下面的檢查
 //
 // 用法：先 npm start，再 node tools/edit-check.mjs [截圖資料夾]
 // 會寫入正式的 dmv_suggestions（用四位成員的名字），跑完用網站自己的「清空＝撤回」把這些筆數刪掉。
@@ -104,7 +104,9 @@ async function run(cfg) {
   assert.ok((await page.locator("#q11 h3").textContent()).includes("沒叫過"), "Q12 有發明說明");
   assert.equal(await page.locator("#q11 .e-right, #q11 .e-called, #q11 .e-note").count(), 0, "Q12 不再列叫過的暱稱與正確答案");
   assert.equal(await page.locator("#q11 input[data-k]").count(), 5, "Q12 有 5 格可發明");
-  for (const q of ["#q9", "#q10"]) assert.ok((await page.locator(`${q} .e-note`).textContent()).startsWith("脈絡"), `${q} 要有脈絡`);
+  assert.ok((await page.locator("#q9 .e-note").textContent()).includes("暖心的話"), "Q10 要有說明");
+  assert.ok((await page.locator("#q10 .e-note").textContent()).startsWith("脈絡"), "Q11 要有脈絡");
+  assert.ok(await page.locator("#q9 .e-slide + .e-note").count() === 1, "說明要在投影片下面");
   // 每題都有題目投影片，而且真的載得出來
   assert.equal(await page.locator(".e-q .e-slide img").count(), 11);
   await page.evaluate(async () => { for (const img of document.querySelectorAll(".e-slide img")) { img.loading = "eager"; await img.decode().catch(() => {}); } });

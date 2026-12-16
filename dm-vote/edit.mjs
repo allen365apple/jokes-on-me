@@ -1,6 +1,6 @@
-// 最後更新：2026-12-17 03:41（台北）
+// 最後更新：2026-12-17 03:43（台北）
 // 誰幫忙的：OpenBot／Claude
-// 修改摘要：Q12 簡化成投影片下面直接請大家發明沒叫過的暱稱（不再列叫過的與現在的例子）
+// 修改摘要：Q10 說明改成柏文給的短版；各題說明改放在投影片下面
 //
 // 網址要帶團隊專屬代碼：edit.html?t=代碼（代碼只放在不上傳的 keys.private.json）。
 // #edit＝填寫頁、#summary＝總表、沒有 #＝選名字。
@@ -12,7 +12,7 @@ const TOKEN = (new URLSearchParams(location.search).get("t") || "").trim();
 const MEMBERS = ["傑哥", "柏文", "大弋", "竹節蟲", "芭樂", "兔子", "巧達", "又又"];
 // 各題的小提醒與脈絡（key 是題號 Q 幾）
 const NOTES = {
-  10: "脈絡：芭樂收工後傳 LINE 給搭檔「搭檔今天辛苦了，很多有趣的答案」「之後專場一起加油吧」。對方過了一個多小時才回三張兔兔貼圖，接著問「這是喝酒懲罰遊戲嗎」「但還是謝謝ㄉ 挺開心ㄉ」。芭樂回「不是哈哈哈哈」，再補一句「就是想說＿＿」，要猜的就是這句。錯誤選項要像他這時候會補的話。",
+  10: "平常跟巧達感覺感情不好的芭樂，在這個時候居然講出了暖心的話！為了要誤導觀眾，請想想其他平常的芭樂可能會對巧達講的話 🌚",
   11: "脈絡：投影片是兔子和又又的 LINE 搜尋結果，每句最後幾個字被遮住，例如「你覺得我們要＿＿比較好」「我在想安全帽＿＿」「你想＿＿」「那我們今天＿＿」「你們招生影片要＿＿」「啊你有想到情勒＿＿嗎」，同一個詞搜到 55 則。錯誤選項要能接進這些句子都通順。",
   13: "三格共用同一組 8 個名字：綠色的 3 個是正確答案（右邊標了是哪一格），其他 5 個可以建議換成別的名字。",
 };
@@ -79,9 +79,10 @@ const inventKeys = (q) => Array.from({ length: INVENT_SLOTS }, (_, i) => keyOf(q
 
 function titleHtml(q) {
   const t = splitTitle(q.title);
-  return `<h2 class="e-qt"><span class="qno">${esc(t.no || `Q${qno(q)}`)}</span>${esc(t.text)}</h2>${
-    NOTES[qno(q)] ? `<p class="e-note">${esc(NOTES[qno(q)])}</p>` : ""}`;
+  return `<h2 class="e-qt"><span class="qno">${esc(t.no || `Q${qno(q)}`)}</span>${esc(t.text)}</h2>`;
 }
+// 題目說明放在投影片下面
+const noteHtml = (q) => NOTES[qno(q)] ? `<p class="e-note">${esc(NOTES[qno(q)])}</p>` : "";
 
 // ── 小工具 ───────────────────────────────────────────────────
 function toast(msg) {
@@ -189,7 +190,7 @@ async function showEdit() {
 
 function editCard(q) {
   if (q.invent) {
-    return `<section class="e-q" id="q${q.idx}">${titleHtml(q)}${slideHtml(q)}<div class="e-group">
+    return `<section class="e-q" id="q${q.idx}">${titleHtml(q)}${slideHtml(q)}${noteHtml(q)}<div class="e-group">
       <h3>${INVENT_TITLE}</h3>
       <ol class="e-wrongs">${inventKeys(q).map((k, i) => `<li class="e-w" data-row="${k}">
         <label class="e-in"><span class="sr">發明的暱稱 ${i + 1}</span>
@@ -209,7 +210,7 @@ function editCard(q) {
         </li>`;
       }).join("")}</ol>
     </div>`).join("");
-  return `<section class="e-q" id="q${q.idx}">${titleHtml(q)}${slideHtml(q)}${groups}</section>`;
+  return `<section class="e-q" id="q${q.idx}">${titleHtml(q)}${slideHtml(q)}${noteHtml(q)}${groups}</section>`;
 }
 
 const changedKeys = () => {
@@ -291,7 +292,7 @@ function drawSummary() {
     if (q.invent) {
       const list = inventKeys(q).flatMap((k) => by.get(k) || []).sort((a, b) => a.updated_at.localeCompare(b.updated_at));
       if (narrow && !list.length) return "";
-      return `<section class="e-q" id="q${q.idx}">${titleHtml(q)}${slideHtml(q, true)}<div class="e-group">
+      return `<section class="e-q" id="q${q.idx}">${titleHtml(q)}${slideHtml(q, true)}${noteHtml(q)}<div class="e-group">
         <h3>${INVENT_TITLE}</h3><div class="s-w">${listHtml(list)}</div></div></section>`;
     }
     const groups = groupsOf(q).map((g) => {
@@ -309,7 +310,7 @@ function drawSummary() {
       return `<div class="e-group"><h3>${esc(g.title)}</h3>${rightHtml(g)}<ol class="e-wrongs">${rows}</ol></div>`;
     }).join("");
     if (narrow && !groups) return "";
-    return `<section class="e-q" id="q${q.idx}">${titleHtml(q)}${slideHtml(q, true)}${groups}</section>`;
+    return `<section class="e-q" id="q${q.idx}">${titleHtml(q)}${slideHtml(q, true)}${noteHtml(q)}${groups}</section>`;
   }).join("");
 
   app.innerHTML = `<div class="e-intro">
