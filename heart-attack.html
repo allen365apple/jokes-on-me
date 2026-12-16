@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <!--
-  最後更新：2026-12-16 23:44 台北時間
+  最後更新：2026-12-17 01:25 台北時間
   誰幫忙的：OpenBot／Claude
-  修改摘要：翻牌時不再顯示「喊幾」的大字（控制台的開關一併拿掉），牌中間的花色縮小
+  修改摘要：拿掉上下捲動留白，改成一打開就置中，用 ↑↓ 鍵移動整個畫面、Home 回正中（照現場投票的做法），控制台也能拉
 -->
 <html lang="zh-Hant">
 <head>
@@ -32,8 +32,20 @@ body {
   -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
 }
-#top-pad { height: 45vh; flex: 0 0 auto; }
-#bottom-pad { height: 100vh; flex: 0 0 auto; }
+/* 整個畫面一打開就在螢幕正中間；↑↓ 鍵把整塊往上／往下推（單位是螢幕高度的 1%），Home 回正中 */
+#stage {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  min-height: 100vh;
+  box-sizing: border-box;
+  padding: 2vh 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  transform: translateY(calc(var(--offset, 0) * 1vh));
+}
 
 /* 紅燈／綠燈：背景維持全黑，只有畫面四周往內透出一圈光（#light 是常亮的底光，#flash 是跟著心跳脹一下的亮光） */
 #light {
@@ -55,7 +67,6 @@ body.s-green #light { box-shadow: inset 0 0 16vmin 3vmin rgba(40, 225, 115, .6);
 }
 body.s-red #flash { box-shadow: inset 0 0 26vmin 7vmin rgba(255, 36, 36, .85); }
 body.s-green #flash { box-shadow: inset 0 0 26vmin 7vmin rgba(70, 255, 150, .85); }
-#intro, #drawview, #controls { position: relative; z-index: 1; }
 
 #intro {
   display: flex;
@@ -216,8 +227,7 @@ body.s-green #cardbox svg { filter: drop-shadow(0 0 3vh rgba(60, 255, 140, .55))
 <body>
 <div id="light"></div>
 <div id="flash"></div>
-<div id="top-pad"></div>
-
+<div id="stage">
 <div id="intro">
   <div class="deco" id="deco-left"></div>
   <h1>看我心臟病</h1>
@@ -236,10 +246,10 @@ body.s-green #cardbox svg { filter: drop-shadow(0 0 3vh rgba(60, 255, 140, .55))
     <button id="enter">中了！鎖定</button>
     <button id="back">退回一步</button>
   </div>
-  <div id="hint">空白鍵翻牌 ・ Enter 中了鎖定 → 任務完成 → 下一輪 ・ Backspace 退回一步<span id="fs-wrap"> ・ <span id="fs">點我進入全螢幕</span>（F 鍵）</span> ・ <span id="console-link">控制台</span> ・ <a href="index.html" id="home-link">看我笑話工具箱</a></div>
+  <div id="hint">空白鍵翻牌 ・ Enter 中了鎖定 → 任務完成 → 下一輪 ・ Backspace 退回一步 ・ ↑↓ 調整上下位置（Home 回正中）<span id="fs-wrap"> ・ <span id="fs">點我進入全螢幕</span>（F 鍵）</span> ・ <span id="console-link">控制台</span> ・ <a href="index.html" id="home-link">看我笑話工具箱</a></div>
 </div>
 
-<div id="bottom-pad"></div>
+</div>
 
 <div id="panel">
   <div id="panel-title">控制台</div>
@@ -249,6 +259,8 @@ body.s-green #cardbox svg { filter: drop-shadow(0 0 3vh rgba(60, 255, 140, .55))
     <button data-f="kai" style="font-family:'LXGW WenKai TC','Kaiti TC','BiauKai',serif">楷書</button>
     <button data-f="ming" style="font-family:'Noto Serif TC','Songti TC',serif">明體</button>
   </div>
+  <div class="psec">畫面上下位置</div>
+  <div class="prow"><span class="gname">位置</span><input type="range" id="offset" min="-80" max="80" step="1"><span class="gpct" id="offset-val"></span></div>
   <div class="psec">音效</div>
   <div class="prow"><span class="gname">音量</span><input type="range" id="vol" min="0" max="100" step="5"><span class="gpct" id="vol-val"></span></div>
   <div class="prow"><span class="gname">心跳</span><input type="range" id="bpm" min="60" max="160" step="5"><span class="gpct" id="bpm-val"></span></div>
@@ -260,7 +272,7 @@ body.s-green #cardbox svg { filter: drop-shadow(0 0 3vh rgba(60, 255, 140, .55))
     <button id="panel-reset">恢復預設</button>
     <button id="panel-close">關閉</button>
   </div>
-  <div id="panel-note">每一輪是一副洗好的 52 張牌（每個數字 4 張），翻完或進下一輪才換新的一副。畫面上只有撲克牌，不顯示喊到的數字；網頁會自己從 1 數到 13 再回到 1（A＝1、J＝11、Q＝12、K＝13），對上時下方小字會提醒，但要按 Enter 才會亮紅燈（畫面四周透紅光，背景仍是黑的）。「心跳」是每分鐘跳幾下。所有設定都會自動記住。面板開啟時空白鍵、Enter、Backspace 暫停作用。</div>
+  <div id="panel-note">每一輪是一副洗好的 52 張牌（每個數字 4 張），翻完或進下一輪才換新的一副。畫面上只有撲克牌，不顯示喊到的數字；網頁會自己從 1 數到 13 再回到 1（A＝1、J＝11、Q＝12、K＝13），對上時下方小字會提醒，但要按 Enter 才會亮紅燈（畫面四周透紅光，背景仍是黑的）。「心跳」是每分鐘跳幾下。所有設定都會自動記住。畫面一打開就在正中間，用鍵盤 ↑↓ 把整個畫面往上／往下移（按住可以連續移動），Home 回到正中，位置也會記住。面板開啟時快捷鍵暫停作用，可改拉這裡的「位置」。</div>
 </div>
 
 <script>
@@ -270,7 +282,7 @@ const FONTS = {
   kai:  { stack: 'LXGW WenKai TC, Kaiti TC, BiauKai, DFKai-SB, KaiTi, serif', weight: 700 },
   ming: { stack: 'Noto Serif TC, Songti TC, PMingLiU, serif', weight: 900 }
 };
-const DEFAULTS = { font: 'hei', vol: 80, bpm: 110 };
+const DEFAULTS = { font: 'hei', vol: 80, bpm: 110, offset: 0 };
 function loadNum(key, min, max, dflt) {
   let v = NaN;
   try { v = parseInt(localStorage.getItem(key), 10); } catch (e) {}
@@ -282,6 +294,7 @@ try { fontKey = localStorage.getItem('heart-font') || DEFAULTS.font; } catch (e)
 if (!FONTS[fontKey]) fontKey = DEFAULTS.font;
 let vol = loadNum('heart-vol', 0, 100, DEFAULTS.vol);
 let bpm = loadNum('heart-bpm', 60, 160, DEFAULTS.bpm);
+let offset = loadNum('heart-offset', -80, 80, DEFAULTS.offset);
 
 /* ===== 撲克牌資料 ===== */
 const IV = '#f9f5ea', RED = '#c0392b', BLK = '#1b1b1f', NB = '#1a3a6b';
@@ -456,6 +469,15 @@ const enterBtn = document.getElementById('enter');
 const backBtn = document.getElementById('back');
 const roundInfo = document.getElementById('round-info');
 const panel = document.getElementById('panel');
+const stage = document.getElementById('stage');
+
+/* ===== 畫面上下位置 ===== */
+function setOffset(v) {
+  offset = Math.max(-80, Math.min(80, v));
+  save('heart-offset', offset);
+  stage.style.setProperty('--offset', offset);
+  if (panel.style.display === 'block') refreshPanel();
+}
 
 /* 每跳一下：四周的光亮一下（咚、咚兩段），牌也跟著微微脹一下 */
 function pulse(p) {
@@ -605,6 +627,12 @@ window.addEventListener('keydown', e => {
   } else if (e.code === 'Backspace') {
     e.preventDefault();
     if (!e.repeat) onBack();
+  } else if (e.code === 'ArrowUp' || e.code === 'ArrowDown') {
+    e.preventDefault();   /* 按住可以連續移動 */
+    setOffset(offset + (e.code === 'ArrowUp' ? -2 : 2));
+  } else if (e.code === 'Home') {
+    e.preventDefault();
+    if (!e.repeat) setOffset(0);
   } else if (e.code === 'KeyF' && !e.repeat) {
     e.preventDefault();
     toggleFullscreen();
@@ -646,6 +674,8 @@ function refreshPanel() {
   document.getElementById('vol-val').textContent = vol === 0 ? '靜音' : vol + '%';
   document.getElementById('bpm').value = bpm;
   document.getElementById('bpm-val').textContent = bpm + ' 下／分';
+  document.getElementById('offset').value = offset;
+  document.getElementById('offset-val').textContent = offset === 0 ? '正中' : (offset < 0 ? '往上 ' + (-offset) : '往下 ' + offset);
 }
 function applyVol() { if (master) master.gain.value = vol / 100; }
 document.getElementById('console-link').addEventListener('click', () => {
@@ -663,6 +693,9 @@ document.getElementById('vol').addEventListener('input', e => {
   save('heart-vol', vol);
   applyVol();
   refreshPanel();
+});
+document.getElementById('offset').addEventListener('input', e => {
+  setOffset(parseInt(e.target.value, 10));
 });
 document.getElementById('bpm').addEventListener('input', e => {
   bpm = parseInt(e.target.value, 10);
@@ -684,6 +717,7 @@ document.getElementById('panel-close').addEventListener('click', () => {
 document.getElementById('panel-reset').addEventListener('click', () => {
   fontKey = DEFAULTS.font; vol = DEFAULTS.vol; bpm = DEFAULTS.bpm;
   save('heart-font', fontKey); save('heart-vol', vol); save('heart-bpm', bpm);
+  setOffset(DEFAULTS.offset);
   applyVol();
   applyFont();
   render();
@@ -698,6 +732,7 @@ function applyFont() {
   render();
   refreshPanel();
 }
+setOffset(offset);
 applyFont();
 </script>
 </body>
