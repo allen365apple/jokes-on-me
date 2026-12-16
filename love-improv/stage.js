@@ -1,3 +1,6 @@
+// 最後更新：2026-12-16 22:56（台北）
+// 誰幫忙的：OpenBot／Claude
+// 修改摘要：瀏覽器存過的舊名字「老闆」自動換成「傑哥」
 'use strict';
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
@@ -21,7 +24,7 @@ try {
     const prior=saved.find(s=>s.id===p.id);
     const savedImage = prior?.image;
     const keepCustomImage = savedImage && (savedImage.startsWith('data:') || savedImage === p.image);
-    return prior ? {...p, name: /待設定|待確認/.test(prior.name) ? p.name : (prior.name || p.name), image: keepCustomImage ? savedImage : p.image, crop: prior.crop || p.crop} : p;
+    return prior ? {...p, name: (/待設定|待確認/.test(prior.name) || (p.id === 'member-7' && prior.name === '老闆')) ? p.name : (prior.name || p.name), image: keepCustomImage ? savedImage : p.image, crop: prior.crop || p.crop} : p;
   });
 } catch (_) {}
 let selected = [], phase = 'selection', intro = -1, focus = 0, currentCue = 0;
