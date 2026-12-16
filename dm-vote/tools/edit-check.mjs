@@ -1,6 +1,6 @@
-// 最後更新：2026-12-17 03:43（台北）
+// 最後更新：2026-12-17 03:46（台北）
 // 誰幫忙的：OpenBot／Claude
-// 修改摘要：Q10 說明改短版、說明放在投影片下面的檢查
+// 修改摘要：加上投影片點了在頁面裡看大圖、放大可拖曳、關閉回原處的檢查
 //
 // 用法：先 npm start，再 node tools/edit-check.mjs [截圖資料夾]
 // 會寫入正式的 dmv_suggestions（用四位成員的名字），跑完用網站自己的「清空＝撤回」把這些筆數刪掉。
@@ -111,6 +111,26 @@ async function run(cfg) {
   assert.equal(await page.locator(".e-q .e-slide img").count(), 11);
   await page.evaluate(async () => { for (const img of document.querySelectorAll(".e-slide img")) { img.loading = "eager"; await img.decode().catch(() => {}); } });
   assert.equal(await page.evaluate(() => [...document.querySelectorAll(".e-slide img")].filter((i) => !i.naturalWidth).length), 0, "投影片都要載入");
+  // 點投影片 → 頁面裡看大圖；點一下放大（可以左右拖曳）；關閉後還在原本的填寫頁
+  await page.click("#q9 .e-slide");
+  await page.locator("#lightbox").waitFor({ state: "visible" });
+  assert.ok((await page.locator("#lightbox img").getAttribute("src")).includes("slides/"));
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: join(out, `${cfg.label}-8-lightbox.png`) });
+  await page.click("#lightbox img");
+  await page.waitForTimeout(200);
+  assert.ok(await page.evaluate(() => { const s = document.querySelector(".lb-scroll"); return s.scrollWidth > s.clientWidth * 1.5; }), "放大後要比螢幕寬、可以拖曳");
+  await page.screenshot({ path: join(out, `${cfg.label}-9-lightbox-zoom.png`) });
+  await page.click(".lb-x");
+  await page.locator("#lightbox").waitFor({ state: "hidden" });
+  assert.match(page.url(), /#edit$/, "關掉大圖要回到填寫頁");
+  // 手機返回鍵也能關
+  await page.click("#q10 .e-slide");
+  await page.locator("#lightbox").waitFor({ state: "visible" });
+  await page.goBack();
+  await page.locator("#lightbox").waitFor({ state: "hidden" });
+  assert.match(page.url(), /#edit$/, "返回鍵只關大圖，不離開填寫頁");
+  ok(L("投影片點了在頁面裡看大圖，點一下放大可拖曳，✕ 或返回鍵關閉後還在原處"));
   await noOverflow(page, "填寫頁");
   await shot("2-edit-top");
 

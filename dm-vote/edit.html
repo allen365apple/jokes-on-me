@@ -1,8 +1,8 @@
 <!doctype html>
 <!--
-  最後更新：2026-12-17 03:43（台北）
+  最後更新：2026-12-17 03:46（台北）
   誰幫忙的：OpenBot／Claude
-  修改摘要：修改題目頁；程式版本號加一（Q10 說明、說明移到投影片下）
+  修改摘要：加上看大圖的全螢幕視窗；樣式與程式版本號加一
 -->
 <html lang="zh-Hant">
   <head>
@@ -13,9 +13,9 @@
     <meta name="referrer" content="no-referrer" />
     <title>修改題目｜看我私訊</title>
     <link rel="stylesheet" href="./style.css?v=7" />
-    <link rel="stylesheet" href="./edit.css?v=4" />
+    <link rel="stylesheet" href="./edit.css?v=5" />
     <script src="./vendor/supabase.js"></script>
-    <script type="module" src="./edit.mjs?v=6"></script>
+    <script type="module" src="./edit.mjs?v=7"></script>
   </head>
   <body class="phone edit">
     <header class="p-head" id="head">
@@ -30,6 +30,11 @@
       <button id="send" class="btn-main" type="button">送出建議</button>
     </div>
     <p id="toast" class="e-toast" role="status" hidden></p>
+    <div id="lightbox" class="lb" role="dialog" aria-modal="true" aria-label="看大圖" hidden>
+      <button type="button" class="lb-x">✕ 關閉</button>
+      <div class="lb-scroll"><div class="lb-in"><img alt="" /></div></div>
+      <p class="lb-hint">點圖放大／縮小・放大後可以拖曳</p>
+    </div>
     <noscript>請啟用 JavaScript 才能使用這個頁面。</noscript>
   </body>
 </html>

@@ -1,7 +1,7 @@
 /*
-  最後更新：2026-12-17 03:37（台北）
+  最後更新：2026-12-17 03:46（台北）
   誰幫忙的：OpenBot／Claude
-  修改摘要：加上題目投影片、Q12 發明模式（叫過的暱稱標籤、發明欄位）的樣式
+  修改摘要：加上看大圖的全螢幕視窗（點一下放大、可拖曳）
 */
 /* 只給 edit.html 用；共用的顏色、按鈕、頁首在 style.css */
 .edit { --w: 720px; }
@@ -141,3 +141,14 @@
 .e-called li { padding: 6px 12px; border-radius: 99px; background: #fff; color: #333; font-size: 15px; font-weight: 800; }
 .e-h3in { margin: 16px 4px 0 !important; }
 .e-group .e-w .e-in:first-child { margin-top: 0; }
+
+/* 看大圖：全螢幕黑底，點圖放大／縮小，放大後可拖曳 */
+.e-slide { cursor: zoom-in; position: relative; }
+.e-slide::after { content: "🔍 點圖放大"; position: absolute; right: 8px; bottom: 8px; padding: 3px 9px; border-radius: 99px; background: rgba(0, 0, 0, 0.72); color: #fff; font-size: 12px; font-weight: 800; }
+.lb { position: fixed; inset: 0; z-index: 20; background: #000; }
+.lb-scroll { position: absolute; inset: 0; overflow: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.lb-in { display: flex; min-width: 100%; min-height: 100%; padding: 56px 8px 54px; box-sizing: border-box; }
+.lb-in img { flex: none; margin: auto; height: auto; max-width: none; cursor: zoom-in; user-select: none; -webkit-user-drag: none; }
+.lb.zoom .lb-in img { cursor: zoom-out; }
+.lb-x { position: fixed; top: calc(10px + env(safe-area-inset-top)); right: 12px; z-index: 2; padding: 10px 16px; border: 1px solid #444; border-radius: 99px; background: rgba(20, 20, 20, 0.9); color: #fff; font-size: 16px; font-weight: 900; }
+.lb-hint { position: fixed; left: 50%; bottom: calc(14px + env(safe-area-inset-bottom)); z-index: 2; transform: translateX(-50%); padding: 6px 14px; border-radius: 99px; background: rgba(20, 20, 20, 0.85); color: #ccc; font-size: 13px; font-weight: 700; white-space: nowrap; pointer-events: none; }

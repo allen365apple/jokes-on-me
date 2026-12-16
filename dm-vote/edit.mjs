@@ -1,6 +1,6 @@
-// 最後更新：2026-12-17 03:43（台北）
+// 最後更新：2026-12-17 03:46（台北）
 // 誰幫忙的：OpenBot／Claude
-// 修改摘要：Q10 說明改成柏文給的短版；各題說明改放在投影片下面
+// 修改摘要：投影片點了在頁面裡全螢幕看大圖，點一下放大可拖曳、再點縮回，返回鍵關閉
 //
 // 網址要帶團隊專屬代碼：edit.html?t=代碼（代碼只放在不上傳的 keys.private.json）。
 // #edit＝填寫頁、#summary＝總表、沒有 #＝選名字。
@@ -336,6 +336,8 @@ app.addEventListener("click", (e) => {
   if (t.closest("#retry")) return void loadQuestions().then(route, oops);
   const nameBtn = t.closest(".e-name[data-name], .e-continue");
   if (nameBtn) return void pickName(nameBtn.dataset.name);
+  const slide = t.closest(".e-slide");
+  if (slide) { e.preventDefault(); return openLightbox(slide.getAttribute("href"), slide.querySelector("img")?.alt || ""); }
   const jump = t.closest("[data-jump]");
   if (jump) { e.preventDefault(); $(`#q${jump.dataset.jump}`)?.scrollIntoView({ behavior: "smooth", block: "start" }); return; }
   if (t.closest("#only")) { filter.only = !filter.only; return drawSummary(); }
@@ -363,6 +365,43 @@ app.addEventListener("keydown", (e) => {
 });
 who.addEventListener("click", (e) => { if (e.target.closest("#switch")) go("#"); });
 sendBtn.addEventListener("click", send);
+// ── 看大圖：全螢幕、點一下放大 2.5 倍（可拖曳）、再點縮回；✕、Esc、手機返回鍵都能關 ──
+const lb = $("#lightbox"), lbScroll = $(".lb-scroll", lb), lbImg = $("img", lb);
+let lbZoom = false;
+function fitWidth() {
+  const w = innerWidth - 16, h = innerHeight - 110;             // 上面留關閉鈕、下面留提示
+  return Math.min(w, h * 16 / 9, 1600);
+}
+function lbLayout(cx, cy) {
+  const fit = fitWidth(), before = lbImg.getBoundingClientRect();
+  lbImg.style.width = `${lbZoom ? fit * 2.5 : fit}px`;
+  lb.classList.toggle("zoom", lbZoom);
+  if (lbZoom && cx !== undefined) {
+    // 讓點的那個位置放大後還在手指下面附近（置中）
+    const rx = (cx - before.left) / before.width, ry = (cy - before.top) / before.height;
+    const after = lbImg.getBoundingClientRect();
+    lbScroll.scrollLeft += after.left + rx * after.width - innerWidth / 2;
+    lbScroll.scrollTop += after.top + ry * after.height - innerHeight / 2;
+  }
+}
+function openLightbox(src, alt) {
+  lbImg.src = src; lbImg.alt = alt;
+  lbZoom = false; lb.hidden = false; document.body.style.overflow = "hidden";
+  lbLayout();
+  history.pushState({ lb: 1 }, "");
+  $(".lb-x", lb).focus({ preventScroll: true });
+}
+function closeLightbox(fromPop = false) {
+  if (lb.hidden) return;
+  lb.hidden = true; document.body.style.overflow = "";
+  if (!fromPop && history.state?.lb) history.back();
+}
+lbImg.addEventListener("click", (e) => { lbZoom = !lbZoom; lbLayout(e.clientX, e.clientY); });
+lb.addEventListener("click", (e) => { if (e.target.closest(".lb-x") || e.target === lbScroll || e.target.classList.contains("lb-in")) closeLightbox(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeLightbox(); });
+window.addEventListener("popstate", () => closeLightbox(true));
+window.addEventListener("resize", () => { if (!lb.hidden) lbLayout(); });
+
 window.addEventListener("hashchange", route);
 window.addEventListener("resize", setHeadVar);
 
