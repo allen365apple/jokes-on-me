@@ -1,6 +1,6 @@
-# 最後更新：2026-12-17 01:44（台北）
+# 最後更新：2026-12-17 04:01（台北）
 # 誰幫忙的：OpenBot／Claude
-# 修改摘要：比對每題的題目頁與答案頁，找出答案頁多出來的地方，存成 slides/marks.json 給大螢幕做強調
+# 修改摘要：加入逐題手動指定（柏文指定哪些題不畫、只畫哪幾格）
 #
 # 用法：python3 tools/make-marks.py
 # 簡報重新匯出後要再跑一次。標題列（最上面那條）不算，只抓對話框裡的變化。
@@ -64,12 +64,38 @@ def regions(q_img, a_img):
     return out
 
 
+# 柏文 2026-12-17 逐題指定（優先於自動偵測）：
+#   數字清單＝只留自動偵測到的第幾個框（從 0 起算，順序是由上而下、由左而右）
+#   "none"＝這題不畫螢光筆
+#   {"boxes": [...]}＝直接指定位置（投影片寬高的百分比 [左, 上, 寬, 高]，黑底的位置再加 "dark"）
+# 原則：回覆別人訊息時上面那塊灰色摘要會重複，不畫。
+MANUAL = {
+    1: [1, 0],            # 左邊最上面的「陳大弋」、右邊最上面的「Jesse 傑哥」
+    2: "none",
+    5: [0, 2],            # 中間那塊是回覆摘要，不畫
+    6: [0, 2, 3],         # 右上那塊是回覆摘要，不畫
+    7: {"boxes": [[48.0, 5.11, 30.88, 8.0, "dark"]]},   # 標題裡的橘色字「一個彥達八個願挨」（"dark"＝黑底，用提亮的螢光）
+    9: [0],               # 只留巧達左上「玩到底」
+    12: "none",
+    14: [0, 1],           # 只留總金額 300 與 999
+    15: "none",
+}
+
 marks = {}
 for i, q in enumerate(bank):
     a = Image.open(ROOT / "slides" / q["slide_a"])
     b = Image.open(ROOT / "slides" / q["slide_q"])
-    marks[q["slide_a"]] = regions(b, a)
-    print(f"Q{i + 1:<2} {len(marks[q['slide_a']])} 個強調框")
+    auto = regions(b, a)
+    rule = MANUAL.get(i + 1)
+    if rule == "none":
+        marks[q["slide_a"]] = []
+    elif isinstance(rule, dict):
+        marks[q["slide_a"]] = rule["boxes"]
+    elif isinstance(rule, list):
+        marks[q["slide_a"]] = [auto[k] for k in rule]
+    else:
+        marks[q["slide_a"]] = auto
+    print(f"Q{i + 1:<2} {len(marks[q['slide_a']])} 個強調框{'（手動指定）' if rule is not None else ''}")
 
 (ROOT / "slides" / "marks.json").write_text(json.dumps(marks, ensure_ascii=False, indent=1) + "\n", encoding="utf8")
 print("已寫入 slides/marks.json（單位：投影片寬高的百分比 [左, 上, 寬, 高]）")

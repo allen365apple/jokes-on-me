@@ -1,6 +1,6 @@
-// 最後更新：2026-12-17 03:35（台北）
+// 最後更新：2026-12-17 04:03（台北）
 // 誰幫忙的：OpenBot／Claude
-// 修改摘要：控制台加入「修改題目頁」按鈕（打開填寫頁、看建議總表、複製連結）
+// 修改摘要：螢光筆可標黑底位置（標題列），改用提亮疊法
 import { code, isRehearsal, sb, rpc, watchSession, store, $, $$, esc, secs, splitTitle, pickText } from "./shared.mjs?v=2";
 
 const KEY_STORE = `dmv:${code}:key`;
@@ -247,10 +247,10 @@ function paintMarks(name) {
   box.dataset.mode = mode;
   if (box.hidden) { box.innerHTML = ""; return; }
   const url = slideUrl(name);
-  let html = list.map(([x, y, w, h], i) => {
+  let html = list.map(([x, y, w, h, tone], i) => {
     const bg = mode === "zoom"
       ? `background-image:url('${url}');background-size:${(10000 / w).toFixed(2)}% ${(10000 / h).toFixed(2)}%;background-position:${(x / (100 - w) * 100).toFixed(2)}% ${(y / (100 - h) * 100).toFixed(2)}%;` : "";
-    return `<i style="left:${x}%;top:${y}%;width:${w}%;height:${h}%;animation-delay:${0.35 + i * 0.12}s;${bg}"></i>`;
+    return `<i${tone === "dark" ? ' class="dark"' : ""} style="left:${x}%;top:${y}%;width:${w}%;height:${h}%;animation-delay:${0.35 + i * 0.12}s;${bg}"></i>`;
   }).join("");
   if (mode === "spot") {
     const holes = list.map(([x, y, w, h]) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="0.8" ry="1.4" fill="#000"/>`).join("");

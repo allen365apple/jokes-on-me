@@ -1,7 +1,7 @@
 /*
-  最後更新：2026-12-17 03:19（台北）
+  最後更新：2026-12-17 04:01（台北）
   誰幫忙的：OpenBot／Claude
-  修改摘要：小視窗跳出動畫簡化成 0.35 秒滑順彈出
+  修改摘要：螢光筆改成公布時直接出現，不要畫過去的動畫與延遲
 */
 :root {
   color-scheme: dark;
@@ -167,8 +167,10 @@ button:disabled { cursor: not-allowed; }
 .marks[data-mode="zoom"] > i { border: 0.25em solid var(--orange); background-repeat: no-repeat; box-shadow: 0 0.6em 2em rgba(0, 0, 0, 0.6);
   transform-origin: center; opacity: 0; animation: zoom-in 0.6s cubic-bezier(0.2, 1.5, 0.4, 1) forwards; }
 @keyframes zoom-in { from { opacity: 0; transform: scale(1); } to { opacity: 1; transform: scale(1.32); } }
-.marks[data-mode="marker"] > i { border-radius: 0.3em; background: rgba(255, 228, 0, 0.38); mix-blend-mode: multiply;
-  clip-path: inset(0 100% 0 0); animation: marker-in 0.55s ease-out forwards; }
+/* 螢光筆：公布答案時直接出現，沒有動畫也沒有延遲 */
+.marks[data-mode="marker"] > i { border-radius: 0.3em; background: rgba(255, 228, 0, 0.38); mix-blend-mode: multiply; animation: none !important; }
+/* 黑底上（例如標題列）疊色會看不見，改用提亮的疊法 */
+.marks[data-mode="marker"] > i.dark { mix-blend-mode: screen; background: rgba(255, 214, 0, 0.4); }
 @keyframes marker-in { to { clip-path: inset(0 0 0 0); } }
 #stage[data-side="on"] > .marks { transform: scale(calc(1 - var(--panel-w, 22) / 100)); transform-origin: left center; }
 @media (prefers-reduced-motion: reduce) { .marks > i, .marks > svg { animation-duration: 0.01s !important; } }
