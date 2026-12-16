@@ -1,6 +1,6 @@
--- 最後更新：2026-12-17 03:22（台北）
+-- 最後更新：2026-12-17 03:35（台北）
 -- 誰幫忙的：OpenBot／Claude
--- 修改摘要：修改題目頁的建議表與函式；送出建議的名字只接受八位成員
+-- 修改摘要：修改題目頁多回傳題目投影片；Q12 改成請大家發明「沒叫過的暱稱」
 --
 -- ═══════════════════════════════════════════════════════════
 -- 看我私訊現場投票 — 資料庫建置（可公開，不含任何秘密）
@@ -570,6 +570,9 @@ create table if not exists dmv_edit_config (
   token      text not null unique check (char_length(token) >= 12),
   questions  int[] not null default '{2,3,4,5,7,8,9,10,11,12,13}'
 );
+-- invent：「發明模式」的題號。這些題不改原本的錯誤選項，而是請大家寫新的正確答案
+-- （例如 Q12：錯誤選項是芭樂真的叫過的暱稱，請大家發明他「沒叫過」的），每人最多 5 個，opt 記成 100～104。
+alter table dmv_edit_config add column if not exists invent int[] not null default '{12}';
 
 -- ── 建議（不公開，只能透過函式讀寫）─────────────────────────
 -- part：第幾格（從 0 開始）。好幾格共用同一組選項時（例如 Q13），記在第一格。
@@ -624,7 +627,9 @@ end $$;
 -- 內部：開放修改的題目（含正解）。整題有數字格的不算。
 create or replace function dmv_edit_list(p_sid uuid)
 returns jsonb language sql stable security definer set search_path = public as $$
-  select coalesce(jsonb_agg(jsonb_build_object('idx', q.idx, 'title', q.title, 'parts', q.parts, 'answers', q.answers)
+  -- slide：題目頁投影片（本來就公開在大螢幕上）；答案頁圖檔不回傳
+  select coalesce(jsonb_agg(jsonb_build_object('idx', q.idx, 'title', q.title, 'parts', q.parts, 'answers', q.answers,
+                                               'slide', q.slide_q, 'invent', (q.idx + 1) = any(c.invent))
                             order by q.idx), '[]'::jsonb)
   from dmv_questions q join dmv_edit_config c on c.session_id = q.session_id
   where q.session_id = p_sid
@@ -681,7 +686,10 @@ begin
     if not found or not exists (select 1 from jsonb_array_elements(dmv_edit_list(v_id)) e where (e->>'idx')::int = v_q) then
       raise exception '第 % 題不開放修改', v_q + 1;
     end if;
-    if not dmv_edit_wrong_opt(q.parts, q.answers, v_part, v_opt) then
+    if exists (select 1 from dmv_edit_config c where c.session_id = v_id and (v_q + 1) = any(c.invent)) then
+      -- 發明模式：只收第一格的 5 個空格（100～104）
+      if v_part <> 0 or v_opt not between 100 and 104 then raise exception 'Q% 的這個選項不能改', v_q + 1; end if;
+    elsif not dmv_edit_wrong_opt(q.parts, q.answers, v_part, v_opt) then
       raise exception 'Q% 的這個選項不能改', v_q + 1;
     end if;
     if char_length(v_body) = 0 then
@@ -713,6 +721,20 @@ begin
                                           'body', body, 'updated_at', updated_at)
                        order by qindex, part, opt, updated_at)
       from dmv_suggestions where session_id = v_id), '[]'::jsonb));
+end $$;
+
+-- 控台用：密碼對了才給修改題目頁的專屬連結代碼（大螢幕控制台的「修改題目頁」按鈕用；代碼不寫在公開程式裡）
+create or replace function dmv_host_edit_token(p_code text, p_secret text)
+returns text language plpgsql stable security definer set search_path = public as $$
+declare v_id uuid; v_token text;
+begin
+  v_id := dmv_host_check(p_code, p_secret);
+  select token into v_token from dmv_edit_config where session_id = v_id;
+  if v_token is null then   -- 排練場沒有自己的修改題目頁，就給正式場的
+    select c.token into v_token from dmv_edit_config c join dmv_sessions s on s.id = c.session_id where s.join_code = 'DM2026';
+  end if;
+  if v_token is null then raise exception '還沒設定修改題目頁'; end if;
+  return v_token;
 end $$;
 
 revoke execute on function dmv_edit_check(text) from public, anon, authenticated;

@@ -1,6 +1,6 @@
-// 最後更新：2026-12-17 03:29（台北）
+// 最後更新：2026-12-17 03:36（台北）
 // 誰幫忙的：OpenBot／Claude
-// 修改摘要：修改題目頁測試改用八位成員名字、驗證名單外被擋；正解改從題庫算，不寫在測試檔
+// 修改摘要：修改題目頁測試加上題目投影片（不含答案頁）與 Q12 發明模式
 //
 // 不連網、不碰正式資料庫。執行：npm test
 import test from "node:test";
@@ -259,6 +259,10 @@ test("修改題目頁", { skip: !(existsSync(seedPath) && existsSync(keysPath) &
     }
     // 控台密碼不能拿來當代碼
     await fails(call("dmv_edit_questions", keys.DM2026), /專屬連結/);
+    // 控台密碼對了才拿得到代碼（排練場也拿正式場的）
+    assert.equal(await call("dmv_host_edit_token", "DM2026", keys.DM2026), TOKEN);
+    assert.equal(await call("dmv_host_edit_token", "DMTEST", keys.DMTEST), TOKEN);
+    await fails(call("dmv_host_edit_token", "DM2026", "wrong"), /密碼/);
   });
 
   let qs;
@@ -267,7 +271,12 @@ test("修改題目頁", { skip: !(existsSync(seedPath) && existsSync(keysPath) &
     assert.deepEqual(qs.map((q) => q.idx + 1), [2, 3, 4, 5, 7, 8, 9, 10, 11, 12, 13]);
     assert.ok(qs.every((q) => q.parts.every((p) => p.kind !== "number")));
     assert.ok(qs.every((q) => Array.isArray(q.answers) && q.answers.length === q.parts.length), "要附正解");
-    assert.ok(!J(qs).includes("slide"), "不需要圖檔名稱");
+    const bankAll = JSON.parse(readFileSync(new URL("../questions.private.json", here), "utf8")).questions;
+    for (const q of qs) {
+      assert.equal(q.slide, bankAll[q.idx].slide_q, "要附題目頁投影片");
+      assert.ok(!J(q).includes(bankAll[q.idx].slide_a), "不能附答案頁投影片");
+      assert.equal(q.invent, q.idx === 11, "只有 Q12 是發明模式");
+    }
     // 就算把數字題列進設定，也不會出現
     await db.exec("update dmv_edit_config set questions = questions || '{14,15}'");
     assert.equal((await call("dmv_edit_questions", TOKEN)).length, 11);
@@ -293,11 +302,11 @@ test("修改題目頁", { skip: !(existsSync(seedPath) && existsSync(keysPath) &
       { q: Q2, part: 0, opt: W2[0], body: "  我們太 帥\n了 " },
       { q: Q2, part: 0, opt: W2[1], body: "" },
       { q: Q4, part: 1, opt: W4, body: "晚上我開心到飛起來" },
-      { q: Q12, part: 0, opt: W12, body: "大帥哥前輩" },
+      { q: Q12, part: 0, opt: 100, body: "大帥哥前輩" },
       { q: Q13, part: 0, opt: W13, body: "路人甲" },
     ]));
     assert.deepEqual(mine.map((m) => [m.q, m.part, m.opt, m.body]),
-      [[Q2, 0, W2[0], "我們太 帥 了"], [Q4, 1, W4, "晚上我開心到飛起來"], [Q12, 0, W12, "大帥哥前輩"], [Q13, 0, W13, "路人甲"]]);
+      [[Q2, 0, W2[0], "我們太 帥 了"], [Q4, 1, W4, "晚上我開心到飛起來"], [Q12, 0, 100, "大帥哥前輩"], [Q13, 0, W13, "路人甲"]]);
     assert.equal((await call("dmv_edit_mine", TOKEN, "柏文")).length, 4, "名字前後空白不影響");
     assert.equal((await call("dmv_edit_mine", TOKEN, "大弋")).length, 0);
 
@@ -306,7 +315,7 @@ test("修改題目頁", { skip: !(existsSync(seedPath) && existsSync(keysPath) &
     mine = await call("dmv_edit_submit", TOKEN, "柏文", J([
       { q: Q2, part: 0, opt: W2[0], body: "改過的版本" },
       { q: Q4, part: 1, opt: W4, body: "   " },
-      { q: Q12, part: 0, opt: W12 },
+      { q: Q12, part: 0, opt: 100 },
     ]));
     assert.deepEqual(mine.map((m) => [m.q, m.opt, m.body]), [[Q2, W2[0], "改過的版本"], [Q13, W13, "路人甲"]]);
     assert.equal((await call("dmv_edit_mine", TOKEN, "大弋"))[0].body, "乙的版本");
@@ -318,7 +327,13 @@ test("修改題目頁", { skip: !(existsSync(seedPath) && existsSync(keysPath) &
     await fails(one({ q: Q2, part: 0, opt: R2, body: "x" }), /不能改/);      // 正解
     await fails(one({ q: Q2, part: 0, opt: 9, body: "x" }), /不能改/);       // 不存在
     await fails(one({ q: Q2, part: 1, opt: 0, body: "x" }), /不能改/);       // 不存在的格
-    await fails(one({ q: Q12, part: 0, opt: R12, body: "x" }), /不能改/);    // 多選的正解之一
+    await fails(one({ q: Q12, part: 0, opt: R12, body: "x" }), /不能改/);    // Q12 發明模式：原本的選項都不能改
+    await fails(one({ q: Q12, part: 0, opt: W12, body: "x" }), /不能改/);    // 芭樂真的叫過的暱稱也不能改
+    await fails(one({ q: Q12, part: 0, opt: 105, body: "x" }), /不能改/);    // 發明格只有 100～104
+    await fails(one({ q: Q12, part: 0, opt: 99, body: "x" }), /不能改/);
+    await fails(one({ q: Q2, part: 0, opt: 100, body: "x" }), /不能改/);     // 一般題沒有發明格
+    assert.equal((await one({ q: Q12, part: 0, opt: 104, body: "大前輩前輩" })).filter((m) => m.q === Q12).length, 1);
+    await one({ q: Q12, part: 0, opt: 104, body: "" });
     await fails(one({ q: Q13, part: 0, opt: R13b, body: "x" }), /不能改/);   // 別格的正解
     await fails(one({ q: Q13, part: 1, opt: W13, body: "x" }), /不能改/);      // 共用選項只記在第一格
     await fails(one({ q: 0, part: 0, opt: 0, body: "x" }), /不開放/);        // Q1 猜人

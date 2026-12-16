@@ -1,6 +1,6 @@
-// 最後更新：2026-12-17 03:08（台北）
+// 最後更新：2026-12-17 03:35（台北）
 // 誰幫忙的：OpenBot／Claude
-// 修改摘要：小視窗可直接用滑鼠拖曳移動、拖四個角縮放、雙擊還原；大小一個拉桿等比例縮放（快捷鍵 [ ]）；有層次的跳出動畫
+// 修改摘要：控制台加入「修改題目頁」按鈕（打開填寫頁、看建議總表、複製連結）
 import { code, isRehearsal, sb, rpc, watchSession, store, $, $$, esc, secs, splitTitle, pickText } from "./shared.mjs?v=2";
 
 const KEY_STORE = `dmv:${code}:key`;
@@ -505,6 +505,14 @@ function buildConsole() {
     <label class="row"><span>改用別的網址</span></label>
     <input type="text" data-pref="joinUrl" placeholder="留空＝用這個網站的觀眾頁" />
 
+    <h3>修改題目頁（團隊寫更好笑的錯誤選項）</h3>
+    <p>給八位成員填寫的專屬連結，以及大家建議的總表。連結裡有團隊代碼，只傳給團隊。</p>
+    <div class="row">
+      <button id="c-edit-open" class="primary">打開修改題目頁</button>
+      <button id="c-edit-summary">看建議總表</button>
+      <button id="c-edit-copy">複製填寫連結</button>
+    </div>
+
     <h3>觀眾名單 <span id="c-pcount"></span></h3>
     <div class="row"><button id="c-players-load">重新整理名單</button></div>
     <ul class="players" id="c-players"></ul>
@@ -570,6 +578,7 @@ cons.addEventListener("click", async (e) => {
   else if (id === "c-defaults") { prefs = { ...DEFAULTS, joinUrl: prefs.joinUrl }; markKey = ""; setPref("offset", 0); }
   else if (id === "c-copy") { try { await navigator.clipboard.writeText(joinUrl()); say("已複製"); } catch { say("複製失敗，請手動選取上面的網址"); } }
   else if (id === "c-players-load") loadPlayers();
+  else if (id === "c-edit-open" || id === "c-edit-summary" || id === "c-edit-copy") openEditPage(id);
   else if (id === "c-save-q") saveQuestion();
   else if (id === "c-reset-keep" || id === "c-reset-all") {
     const all = id === "c-reset-all";
@@ -586,6 +595,24 @@ cons.addEventListener("click", async (e) => {
     catch (ex) { say(ex.message); }
   }
 });
+
+// 修改題目頁：控台密碼驗證過才跟資料庫拿團隊代碼，代碼不寫在公開程式裡
+let editToken = null;
+async function openEditPage(id) {
+  // 先開好空白分頁（瀏覽器只允許點擊當下開新分頁），拿到代碼再導過去
+  const win = id === "c-edit-copy" ? null : window.open("about:blank", "_blank");
+  try {
+    editToken ??= await host("dmv_host_edit_token");
+    const url = new URL("./edit.html", location.href);
+    url.search = `?t=${encodeURIComponent(editToken)}`;
+    if (id === "c-edit-summary") url.hash = "summary";
+    if (win) { win.opener = null; win.location.href = url.href; say(id === "c-edit-summary" ? "已在新分頁打開建議總表" : "已在新分頁打開修改題目頁"); }
+    else {
+      try { await navigator.clipboard.writeText(url.href); say("已複製填寫連結，可以貼給團隊成員"); }
+      catch { say(`複製失敗，請手動複製：${url.href}`); }
+    }
+  } catch (e) { win?.close(); say(e.message); }
+}
 
 async function loadPlayers() {
   try { paintPlayers(await host("dmv_host_players")); } catch (e) { say(e.message); }
