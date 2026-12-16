@@ -1,7 +1,7 @@
 <!--
-最後更新：2026-12-16 23:55 台北時間
+最後更新：2026-12-17 01:08 台北時間
 誰幫忙的：OpenBot／Claude
-修改摘要：企劃列表新增「看我心臟病」
+修改摘要：企劃列表新增「看我私訊投票」
 -->
 # 看我笑話工作室
 
@@ -13,6 +13,7 @@
 |------|------|------|
 | 看我戀愛 | [love-improv/index.html](love-improv/index.html) | 現場即興劇投影、選角、觀眾投稿與答案抽選工具；快捷鍵與 Firebase 設定見 [love-improv/README.md](love-improv/README.md) |
 | 看我笑話現場投票 | [live-vote/index.html](live-vote/index.html) | 單場雙隊觀眾投票；本機排練與正式 Supabase 設定見 [live-vote/README.md](live-vote/README.md) |
+| 看我私訊投票 | [dm-vote/screen.html](dm-vote/screen.html) | 「看我私訊」LINE 真實訊息問答：大螢幕放簡報題目，觀眾掃 QR Code 用手機作答，空白鍵公布答案、答對名單與總排行；操作與題目維護見 [dm-vote/README.md](dm-vote/README.md) |
 | 陪伴動物心理測驗 | [companion-animals.html](companion-animals.html) | 8 題互動測驗：交叉比對「你怎麼陪人」與「你想被怎麼陪」，產生 16 種陪伴動物結果 |
 | 看我摸牌 | [mahjong-draw.html](mahjong-draw.html) | 即興劇用的麻將抽牌機：按空白鍵或「摸牌」抽出一張臺灣麻將，顯示牌面與唸法，演員須將其加入臺詞 |
 | 看我動作片 | [action-draw.html](action-draw.html) | 即興劇用的肢體動作抽籤機：按空白鍵抽出一個動作圖（畫面上只有圖、沒有文字），演員須將該動作融入劇情。多回合制，**一個資料夾＝一個回合**（動作／動漫／迷因⋯⋯），抽完一回合自動換下一個圖庫。圖片來源＝網站上的圖（保底）＋ Google Drive（開場對照、有新圖即時補；讀不到就略過）。沒有任何照片時用內建的 30 個火柴人。操作與檔名規則見 [action-poses/README.md](action-poses/README.md)，Drive 端程式見 [drive-images.gs](drive-images.gs) |
