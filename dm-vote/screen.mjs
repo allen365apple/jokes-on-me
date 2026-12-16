@@ -1,6 +1,6 @@
-// 最後更新：2026-12-17 04:03（台北）
+// 最後更新：2026-12-17 04:09（台北）
 // 誰幫忙的：OpenBot／Claude
-// 修改摘要：螢光筆可標黑底位置（標題列），改用提亮疊法
+// 修改摘要：控制台依資訊層級重新整理：上方固定進度與上下一步、中間可收合分區、最下面小字放重置與快捷鍵
 import { code, isRehearsal, sb, rpc, watchSession, store, $, $$, esc, secs, splitTitle, pickText } from "./shared.mjs?v=2";
 
 const KEY_STORE = `dmv:${code}:key`;
@@ -445,89 +445,125 @@ function toggleConsole(open = !consoleOpen) {
 const slider = (name, label, min, max, step) =>
   `<label class="row"><span>${label}</span><input type="range" data-pref="${name}" min="${min}" max="${max}" step="${step}" /><output data-out="${name}"></output></label>`;
 
+// 控制台分三層：①上方固定（現在進度＋上一步／下一步＋跳題）②中間可收合的分區（依現場常用程度排）③最下面小字（重置、登出、快捷鍵）
+const OPEN_STORE = "dmv:console:open";
+const MODE_LABEL = { mini: "右上角小視窗", side: "放右側", over: "大視窗" };
+const EMPH_LABEL = { marker: "螢光筆", glow: "橘框閃動", spot: "聚光燈", zoom: "放大跳出", none: "不強調" };
+
+function section(id, title, body, open = false) {
+  const saved = store.get(OPEN_STORE, {});
+  const isOpen = id in saved ? saved[id] : open;
+  return `<details class="c-sec" data-sec="${id}"${isOpen ? " open" : ""}>
+    <summary><span class="c-sec-title">${title}</span><span class="c-sec-meta" data-meta="${id}"></span></summary>
+    <div class="c-sec-body">${body}</div></details>`;
+}
+
 function buildConsole() {
+  const qOptions = bank.map((q, i) => `<option value="${i}">${esc(splitTitle(q.title).no || `Q${i + 1}`)}　${esc(splitTitle(q.title).text.slice(0, 18))}</option>`).join("");
   cons.innerHTML = `
-    <h2>控制台 <button id="c-close">關閉（C）</button></h2>
-    <p class="status" id="c-status"></p>
-    <p class="msg" id="c-msg" role="status"></p>
-
-    <div class="row">
-      <button id="c-back">← 上一步</button>
-      <button id="c-next" class="primary">下一步（空白鍵）</button>
-    </div>
-    <div class="row">
-      <select id="c-jump-q">${bank.map((q, i) => `<option value="${i}">${esc(splitTitle(q.title).no || `Q${i + 1}`)}　${esc(splitTitle(q.title).text.slice(0, 16))}</option>`).join("")}</select>
-      <button id="c-jump-open">跳到題目</button>
-      <button id="c-jump-reveal">跳到答案</button>
-    </div>
-    <div class="row">
-      <button id="c-lobby">回進場畫面</button>
-      <button id="c-final">跳到總排行</button>
-    </div>
-    <p>上一步、跳題都不會刪掉任何人的作答。</p>
-
-    <h3>畫面</h3>
-    ${slider("offset", "上下位置", -80, 80, 1)}
-    ${slider("qr", "QR 大小", 16, 40, 1)}
-    ${slider("badge", "作答人數大小", 1, 3.5, 0.1)}
-    <div class="row">
-      <span>名單擺法</span>
-      <select data-pref="panelMode"><option value="mini">右上角小視窗（投影片不縮小）</option><option value="side">放右側（投影片縮小讓位）</option><option value="over">大視窗疊在投影片上</option></select>
-    </div>
-    ${slider("mini", "小視窗大小", 0.8, 2.4, 0.05)}
-    ${slider("miniW", "小視窗寬度", 9, 18, 0.1)}
-    <div class="row">
-      <label><input type="checkbox" data-pref="miniAnim" /> 小視窗跳出動畫</label>
-      <button id="c-replay">重播一次</button>
-    </div>
-    <div class="row"><button id="c-mini-reset">小視窗回到右上角</button></div>
-    <p>也可以直接在畫面上操作：<b>拖曳小視窗</b>移動位置，<b>拖四個角</b>放大縮小，<b>雙擊</b>回到右上角。快捷鍵 <kbd>[</kbd> 縮小、<kbd>]</kbd> 放大。放太大可能蓋到標題右邊的字。</p>
-    <div class="row">
-      <span>答案強調</span>
-      <select data-pref="emphasis"><option value="marker">螢光筆</option><option value="glow">橘色外框閃動</option><option value="spot">聚光燈（其他地方變暗）</option><option value="zoom">放大跳出</option><option value="none">不強調</option></select>
-    </div>
-    ${slider("panel", "名單字體", 0.9, 2.6, 0.05)}
-    ${slider("panelW", "名單寬度", 14, 40, 1)}
-    ${slider("maxNames", "名單最多幾人", 0, 80, 1)}
-    ${slider("alpha", "疊上去的底色", 0.4, 1, 0.02)}
-    <div class="row">
-      <span>疊上去的位置</span>
-      <select data-pref="panelPos"><option value="tr">右上</option><option value="br">右下</option><option value="tl">左上</option><option value="bl">左下</option></select>
-      <label><input type="checkbox" data-pref="showPanel" /> 顯示名單（H）</label>
-      <label><input type="checkbox" data-pref="showBadge" /> 顯示作答人數</label>
-    </div>
-    <div class="row"><button id="c-defaults">畫面設定全部回預設</button></div>
-    <p><kbd>↑</kbd><kbd>↓</kbd> 也能調上下位置，<kbd>Home</kbd> 歸位。設定會記在這台電腦。</p>
-
-    <h3>觀眾連結（QR Code 的內容）</h3>
-    <p id="c-url" style="word-break:break-all;color:#fff"></p>
-    <div class="row"><button id="c-copy">複製連結</button></div>
-    <label class="row"><span>改用別的網址</span></label>
-    <input type="text" data-pref="joinUrl" placeholder="留空＝用這個網站的觀眾頁" />
-
-    <h3>修改題目頁（團隊寫更好笑的錯誤選項）</h3>
-    <p>給八位成員填寫的專屬連結，以及大家建議的總表。連結裡有團隊代碼，只傳給團隊。</p>
-    <div class="row">
-      <button id="c-edit-open" class="primary">打開修改題目頁</button>
-      <button id="c-edit-summary">看建議總表</button>
-      <button id="c-edit-copy">複製填寫連結</button>
+    <div class="c-top">
+      <div class="c-head"><h2>控制台</h2><button id="c-close" class="c-x" title="關閉（C 或 Esc）">✕</button></div>
+      <div class="c-now">
+        <p class="c-step" id="c-step"></p>
+        <p class="c-sub" id="c-sub"></p>
+      </div>
+      <div class="c-nav">
+        <button id="c-back">← 上一步</button>
+        <button id="c-next" class="primary">下一步 →</button>
+      </div>
+      <div class="c-jump">
+        <select id="c-jump-q" aria-label="選題目">${qOptions}</select>
+        <button id="c-jump-open">題目</button>
+        <button id="c-jump-reveal">答案</button>
+      </div>
+      <p class="c-links"><button id="c-lobby" class="c-link">回進場畫面</button>・<button id="c-final" class="c-link">跳到總排行</button>・跳題不會刪掉作答</p>
+      <p class="msg" id="c-msg" role="status"></p>
     </div>
 
-    <h3>觀眾名單 <span id="c-pcount"></span></h3>
-    <div class="row"><button id="c-players-load">重新整理名單</button></div>
-    <ul class="players" id="c-players"></ul>
+    ${section("reveal", "公布答案畫面", `
+      <div class="c-field"><span>答案強調</span>
+        <select data-pref="emphasis"><option value="marker">螢光筆</option><option value="glow">橘色外框閃動</option><option value="spot">聚光燈（其他地方變暗）</option><option value="zoom">放大跳出</option><option value="none">不強調</option></select></div>
+      <div data-when="mini">
+        ${slider("mini", "小視窗大小", 0.8, 2.4, 0.05)}
+        <div class="c-btns"><button id="c-mini-reset">小視窗回到右上角</button><button id="c-replay">重播動畫</button></div>
+        <p class="c-hint">畫面上也能直接拖曳小視窗、拖四個角縮放、雙擊回右上角；快捷鍵 <kbd>[</kbd> <kbd>]</kbd> 縮放。</p>
+      </div>
+      <div class="c-checks">
+        <label><input type="checkbox" data-pref="showPanel" /> 顯示名次（H）</label>
+        <label><input type="checkbox" data-pref="showBadge" /> 作答中顯示人數</label>
+      </div>
+      <details class="c-more"><summary>進階</summary>
+        <div class="c-field"><span>名次擺法</span>
+          <select data-pref="panelMode"><option value="mini">右上角小視窗（投影片不縮小）</option><option value="side">放右側（投影片縮小讓位）</option><option value="over">大視窗疊在投影片上</option></select></div>
+        <div data-when="mini">
+          ${slider("miniW", "小視窗寬度", 9, 18, 0.1)}
+          <label class="c-check"><input type="checkbox" data-pref="miniAnim" /> 小視窗跳出動畫（0.35 秒）</label>
+        </div>
+        <div data-when="side over">
+          ${slider("panel", "名單字體", 0.9, 2.6, 0.05)}
+          ${slider("panelW", "名單寬度", 14, 40, 1)}
+          ${slider("maxNames", "最多幾個名字", 0, 80, 1)}
+        </div>
+        <div data-when="over">
+          ${slider("alpha", "底色濃度", 0.4, 1, 0.02)}
+          <div class="c-field"><span>位置</span>
+            <select data-pref="panelPos"><option value="tr">右上</option><option value="br">右下</option><option value="tl">左上</option><option value="bl">左下</option></select></div>
+        </div>
+      </details>
+    `, true)}
 
-    <h3>改題目</h3>
-    <p>只會改手機上的文字與選項；大螢幕的圖是簡報截圖，要改圖請改簡報後重新匯出。</p>
-    <div class="row"><select id="c-edit-q">${bank.map((q, i) => `<option value="${i}">${esc(q.title.slice(0, 24))}</option>`).join("")}</select></div>
-    <div id="c-editor"></div>
+    ${section("screen", "畫面位置與 QR Code", `
+      ${slider("offset", "上下位置", -80, 80, 1)}
+      ${slider("qr", "QR 大小", 16, 40, 1)}
+      ${slider("badge", "作答人數大小", 1, 3.5, 0.1)}
+      <p class="c-hint"><kbd>↑</kbd> <kbd>↓</kbd> 調上下位置、<kbd>Home</kbd> 歸位。設定記在這台電腦。</p>
+      <div class="c-btns"><button id="c-defaults">畫面設定全部回預設</button></div>
+    `)}
 
-    <h3>重置</h3>
-    <div class="row">
-      <button id="c-reset-keep" class="danger">清掉作答，觀眾留著</button>
-      <button id="c-reset-all" class="danger">全部清空重來</button>
-    </div>
-    <div class="row"><button id="c-logout">登出這台電腦的控台</button></div>`;
+    ${section("join", "觀眾連結", `
+      <p class="c-url" id="c-url"></p>
+      <div class="c-btns"><button id="c-copy">複製連結</button></div>
+      <details class="c-more"><summary>改用別的網址</summary>
+        <input type="text" data-pref="joinUrl" placeholder="留空＝用這個網站的觀眾頁" />
+      </details>
+    `)}
+
+    ${section("edit", "修改題目頁", `
+      <p class="c-hint">團隊替錯誤選項寫更好笑的版本。連結有團隊代碼，只傳給團隊。</p>
+      <div class="c-btns">
+        <button id="c-edit-open">打開填寫頁</button>
+        <button id="c-edit-summary">看建議總表</button>
+        <button id="c-edit-copy">複製連結</button>
+      </div>
+    `)}
+
+    ${section("players", "觀眾名單", `
+      <div class="c-btns"><button id="c-players-load">重新整理</button></div>
+      <ul class="players" id="c-players"></ul>
+      <p class="c-hint">名字不適合上大螢幕就按「請出場」，他的作答也會一起清掉。</p>
+    `)}
+
+    ${section("questions", "改題目", `
+      <p class="c-hint">只會改手機上的文字與選項；大螢幕的圖是簡報截圖，要改圖請改簡報後重新匯出。</p>
+      <div class="c-field"><select id="c-edit-q">${bank.map((q, i) => `<option value="${i}">${esc(q.title.slice(0, 24))}</option>`).join("")}</select></div>
+      <div id="c-editor"></div>
+    `)}
+
+    <div class="c-foot">
+      <p class="c-foot-title">重置與帳號</p>
+      <div class="c-btns">
+        <button id="c-reset-keep" class="danger">清掉作答（觀眾留著）</button>
+        <button id="c-reset-all" class="danger">全部清空重來</button>
+        <button id="c-logout" class="c-link">登出這台電腦的控台</button>
+      </div>
+      <p class="c-keys">快捷鍵：空白鍵／→ 下一步・← 上一步・F 全螢幕・C 控制台・H 名次・[ ] 小視窗大小・↑ ↓ 位置</p>
+    </div>`;
+  for (const d of $$("details.c-sec", cons)) d.addEventListener("toggle", () => {
+    const saved = store.get(OPEN_STORE, {});
+    saved[d.dataset.sec] = d.open;
+    store.set(OPEN_STORE, saved);
+    if (d.open && d.dataset.sec === "players") loadPlayers();
+  });
   syncPrefInputs();
   paintConsoleStatus();
   $("#c-url").textContent = joinUrl();
@@ -536,10 +572,23 @@ function buildConsole() {
 }
 
 function paintConsoleStatus() {
-  const el = $("#c-status");
-  if (!el || !st) return;
-  el.textContent = `${isRehearsal ? `【排練場 ${code}】` : ""}現在：${stepLabel()}　｜　進場 ${st.player_count} 人${st.phase === "open" ? `・已作答 ${st.answered_count}` : ""}`;
+  const step = $("#c-step");
+  if (!step || !st) return;
+  step.textContent = stepLabel();
+  $("#c-sub").innerHTML = `${isRehearsal ? `<b class="c-tag">排練場 ${esc(code)}</b>` : ""}進場 <b>${st.player_count}</b> 人${
+    st.phase === "open" ? `・已作答 <b>${st.answered_count}</b>` : ""}`;
   if (st.phase === "open" || st.phase === "reveal") $("#c-jump-q").value = String(st.qindex);
+  const pc = $('[data-meta="players"]');
+  if (pc) pc.textContent = `${st.player_count} 人`;
+}
+
+// 分區標題右邊的小字：不用打開就知道目前設定
+function paintSectionMeta() {
+  const set = (id, text) => { const el = $(`[data-meta="${id}"]`, cons); if (el) el.textContent = text; };
+  set("reveal", `${EMPH_LABEL[prefs.emphasis] || ""}・${MODE_LABEL[prefs.panelMode] || ""}${prefs.panelMode === "mini" ? ` ${Number(prefs.mini).toFixed(1)}` : ""}${prefs.showPanel ? "" : "・名次隱藏"}`);
+  set("screen", `位置 ${prefs.offset}・QR ${prefs.qr}`);
+  set("join", isRehearsal ? `排練場 ${code}` : "正式場");
+  set("questions", `${bank.length} 題`);
 }
 
 function syncPrefInputs() {
@@ -548,6 +597,8 @@ function syncPrefInputs() {
     if (input.type === "checkbox") input.checked = !!v; else if (document.activeElement !== input) input.value = v;
   }
   for (const out of $$("[data-out]", cons)) out.textContent = prefs[out.dataset.out];
+  for (const el of $$("[data-when]", cons)) el.hidden = !el.dataset.when.split(" ").includes(prefs.panelMode);
+  paintSectionMeta();
 }
 
 cons.addEventListener("input", (e) => {
@@ -620,7 +671,8 @@ async function loadPlayers() {
 function paintPlayers(list) {
   const ul = $("#c-players");
   if (!ul) return;
-  $("#c-pcount").textContent = `（${list.length} 人）`;
+  const meta = $('[data-meta="players"]');
+  if (meta) meta.textContent = `${list.length} 人`;
   ul.innerHTML = list.map((p) => `<li><span>${esc(p.name)}</span><button data-remove="${p.id}" data-name="${esc(p.name)}">請出場</button></li>`).join("") || `<li>還沒有人進場</li>`;
 }
 
