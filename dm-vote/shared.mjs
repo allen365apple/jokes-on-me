@@ -1,6 +1,6 @@
-// 最後更新：2026-12-17 00:03（台北）
+// 最後更新：2026-12-17 01:17（台北）
 // 誰幫忙的：OpenBot／Claude
-// 修改摘要：看我私訊現場投票的共用層（資料庫連線、同步、成員頭像、小工具）
+// 修改摘要：成員頭像改用會員專屬內容的圓形定裝照
 import { CONFIG } from "./config.mjs?v=1";
 
 export const code = (new URLSearchParams(location.search).get("code") || CONFIG.defaultCode).toUpperCase();
@@ -29,9 +29,9 @@ export const esc = (s) =>
 export const secs = (ms) => (ms / 1000).toFixed(1);
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// 看我笑話成員的頭像；選項文字剛好是成員名字時會自動帶出
+// 看我笑話成員的頭像（圓形定裝照，來自會員專屬內容的公開預覽頁）；選項文字剛好是成員名字時會自動帶出
 const AVATARS = { 傑哥: "jesse", 柏文: "bowen", 大弋: "dayi", 竹節蟲: "stick", 芭樂: "guava", 兔子: "rabbit", 巧達: "chowder", 又又: "yoyo" };
-export const avatarFor = (name) => (AVATARS[name] ? `./avatars/${AVATARS[name]}.jpg` : null);
+export const avatarFor = (name) => (AVATARS[name] ? `./avatars/${AVATARS[name]}.png` : null);
 
 /** 「Q1. 猜猜…」拆成題號與題目文字 */
 export function splitTitle(title) {

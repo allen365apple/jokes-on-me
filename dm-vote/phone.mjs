@@ -1,7 +1,7 @@
-// 最後更新：2026-12-17 00:03（台北）
+// 最後更新：2026-12-17 01:17（台北）
 // 誰幫忙的：OpenBot／Claude
-// 修改摘要：公布答案時顯示累計排行（自己第幾名＋前三名）；「已送出」改成藍色，和答對（綠）、答錯（紅）分開
-import { code, isRehearsal, rpc, watchSession, store, $, $$, esc, secs, avatarFor, splitTitle, pickText, partRight } from "./shared.mjs?v=1";
+// 修改摘要：共用程式版本號加一，讓手機與大螢幕拿到新頭像
+import { code, isRehearsal, rpc, watchSession, store, $, $$, esc, secs, avatarFor, splitTitle, pickText, partRight } from "./shared.mjs?v=2";
 
 const app = $("#app"), dock = $("#dock"), sendBtn = $("#send"), dockHint = $("#dock-hint");
 const PLAYER_KEY = `dmv:${code}:player`;

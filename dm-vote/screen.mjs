@@ -1,7 +1,7 @@
-// 最後更新：2026-12-17 00:03（台北）
+// 最後更新：2026-12-17 01:17（台北）
 // 誰幫忙的：OpenBot／Claude
-// 修改摘要：大螢幕與控台：空白鍵一步一步走（進場 → 題目 → 公布 → … → 總排行），含預先載入、控制台與題目編輯
-import { code, isRehearsal, sb, rpc, watchSession, store, $, $$, esc, secs, splitTitle, pickText } from "./shared.mjs?v=1";
+// 修改摘要：共用程式版本號加一，讓手機與大螢幕拿到新頭像
+import { code, isRehearsal, sb, rpc, watchSession, store, $, $$, esc, secs, splitTitle, pickText } from "./shared.mjs?v=2";
 
 const KEY_STORE = `dmv:${code}:key`;
 const PREF_STORE = "dmv:screen:prefs";
