@@ -1,13 +1,15 @@
-// 最後更新：2026-12-17 01:17（台北）
+// 最後更新：2026-12-17 02:11（台北）
 // 誰幫忙的：OpenBot／Claude
-// 修改摘要：共用程式版本號加一，讓手機與大螢幕拿到新頭像
+// 修改摘要：右上角小視窗改成直接列第一、二、三名，人數放最下面小字；答案強調預設改螢光筆
 import { code, isRehearsal, sb, rpc, watchSession, store, $, $$, esc, secs, splitTitle, pickText } from "./shared.mjs?v=2";
 
 const KEY_STORE = `dmv:${code}:key`;
 const PREF_STORE = "dmv:screen:prefs";
-const DEFAULTS = { offset: 0, qr: 30, panel: 1.8, panelW: 22, panelMode: "side", panelPos: "tr", alpha: 0.86, maxNames: 30, showPanel: true, showBadge: true, badge: 1.5, joinUrl: "" };
+const DEFAULTS = { v: 3, offset: 0, qr: 30, panel: 1.8, panelW: 22, panelMode: "mini", panelPos: "tr", alpha: 0.86, maxNames: 30,
+  mini: 1.3, miniW: 15.6, emphasis: "marker", showPanel: true, showBadge: true, badge: 1.5, joinUrl: "" };
 
 let prefs = { ...DEFAULTS, ...store.get(PREF_STORE, {}) };
+if (prefs.v !== 3) prefs = { ...prefs, v: 3, panelMode: "mini", emphasis: "marker" };   // 舊設定：名單改右上角小視窗、強調改螢光筆
 let key = null;
 let st = null;            // 目前場次狀態
 let bank = [];            // 全部題目（含正解與圖檔）
@@ -18,6 +20,8 @@ let consoleOpen = false;
 let loaded = { done: 0, failed: 0, total: 0 };
 let online = true;
 let watcher = null, counterChannel = null;
+let marks = {};           // 答案頁圖檔 → 要強調的位置 [左, 上, 寬, 高]（百分比）
+let markKey = "";
 
 const stage = $("#stage"), slide = $("#slide"), lobby = $("#lobby"), badge = $("#badge"), panel = $("#panel"), finalEl = $("#final");
 const host = (fn, extra = {}) => rpc(fn, { p_code: code, p_secret: key, ...extra });
@@ -79,6 +83,7 @@ function preload() {
 
 async function start() {
   preload();
+  fetch("./slides/marks.json", { cache: "no-store" }).then((r) => r.json()).then((m) => { marks = m; markKey = ""; render(); }).catch(() => {});
   await refresh();
   watcher = watchSession({ onRev: () => refresh(), onConn: (c) => { online = c.online; hud(); }, slowMs: 3000, fastMs: 1500 });
   watcher.start();
@@ -154,6 +159,7 @@ function render() {
   badge.hidden = !(st.phase === "open" && prefs.showBadge);
   panel.hidden = !(st.phase === "reveal" && prefs.showPanel && results[st.qindex]);
   stage.dataset.side = !panel.hidden && prefs.panelMode === "side" ? "on" : "off";
+  paintMarks(st.phase === "reveal" ? q?.slide_a : null);
 
   if (st.phase === "lobby") { showSlide("cover.jpg"); drawQr(); }
   else if (st.phase === "open") showSlide(q?.slide_q);
@@ -163,6 +169,29 @@ function render() {
   paintCounts();
   hud();
   if (consoleOpen) paintConsoleStatus();
+}
+
+// 答案頁上「比題目頁多出來的字」加強調；同一頁只畫一次，動畫才不會一直重來
+function paintMarks(name) {
+  const box = $("#marks"), list = (name && marks[name]) || [], mode = prefs.emphasis;
+  const key = `${name}|${mode}|${stage.dataset.side}`;
+  if (key === markKey) return;
+  markKey = key;
+  box.hidden = !list.length || mode === "none";
+  box.dataset.mode = mode;
+  if (box.hidden) { box.innerHTML = ""; return; }
+  const url = slideUrl(name);
+  let html = list.map(([x, y, w, h], i) => {
+    const bg = mode === "zoom"
+      ? `background-image:url('${url}');background-size:${(10000 / w).toFixed(2)}% ${(10000 / h).toFixed(2)}%;background-position:${(x / (100 - w) * 100).toFixed(2)}% ${(y / (100 - h) * 100).toFixed(2)}%;` : "";
+    return `<i style="left:${x}%;top:${y}%;width:${w}%;height:${h}%;animation-delay:${0.35 + i * 0.12}s;${bg}"></i>`;
+  }).join("");
+  if (mode === "spot") {
+    const holes = list.map(([x, y, w, h]) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="0.8" ry="1.4" fill="#000"/>`).join("");
+    html = `<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><defs><mask id="spot-mask"><rect width="100" height="100" fill="#fff"/>${holes}</mask></defs>
+      <rect width="100" height="100" fill="#000" mask="url(#spot-mask)"/></svg>` + html;
+  }
+  box.innerHTML = html;
 }
 
 function paintCounts() {
@@ -192,7 +221,20 @@ function drawQr() {
 
 const MEDALS = ["🥇", "🥈", "🥉"];
 
+// 右上角小視窗：直接列第一、二、三名；答對幾人、幾人作答放最下面小字
+const PLACES = ["第一名", "第二名", "第三名"];
+function miniHtml(r) {
+  const numeric = r.parts.some((p) => p.kind === "number");
+  const list = numeric ? r.closest : r.winners;
+  const rows = list.slice(0, 3).map((w, i) => `<li><i>${PLACES[i]}</i><span>${esc(w.name)}</span><small>${
+    numeric ? (Number(w.err) === 0 ? "猜中" : `差 ${Number(w.err)}`) : `${secs(w.ms)} 秒`}</small></li>`).join("");
+  const foot = numeric ? `最接近答案的前三名・${r.answered} 人作答` : `答對 ${r.win_count} 人・${r.answered} 人作答`;
+  const empty = r.answered ? (numeric ? "" : "沒有人答對") : "沒有人作答";
+  return `${rows ? `<ol>${rows}</ol>` : `<p class="empty">${empty}</p>`}<p class="foot">${foot}</p>`;
+}
+
 function panelHtml(r) {
+  if (prefs.panelMode === "mini") return miniHtml(r);
   const numeric = r.parts.some((p) => p.kind === "number");
   if (numeric) {
     if (!r.closest.length) return `<h3>最接近的人</h3><p class="empty">沒有人作答</p>`;
@@ -306,6 +348,8 @@ function applyPrefs() {
   stage.style.setProperty("--badge", prefs.badge);
   panel.dataset.pos = prefs.panelPos;
   panel.dataset.mode = prefs.panelMode;
+  stage.style.setProperty("--mini", prefs.mini);
+  stage.style.setProperty("--mini-w", prefs.miniW);
 }
 function setPref(name, value) {
   prefs[name] = value;
@@ -357,7 +401,13 @@ function buildConsole() {
     ${slider("badge", "作答人數大小", 1, 3.5, 0.1)}
     <div class="row">
       <span>名單擺法</span>
-      <select data-pref="panelMode"><option value="side">放右側（投影片縮小讓位）</option><option value="over">疊在投影片上</option></select>
+      <select data-pref="panelMode"><option value="mini">右上角小視窗（投影片不縮小）</option><option value="side">放右側（投影片縮小讓位）</option><option value="over">大視窗疊在投影片上</option></select>
+    </div>
+    ${slider("mini", "小視窗字體", 0.9, 2, 0.05)}
+    ${slider("miniW", "小視窗寬度", 12, 26, 0.2)}
+    <div class="row">
+      <span>答案強調</span>
+      <select data-pref="emphasis"><option value="marker">螢光筆</option><option value="glow">橘色外框閃動</option><option value="spot">聚光燈（其他地方變暗）</option><option value="zoom">放大跳出</option><option value="none">不強調</option></select>
     </div>
     ${slider("panel", "名單字體", 0.9, 2.6, 0.05)}
     ${slider("panelW", "名單寬度", 14, 40, 1)}
@@ -438,7 +488,7 @@ cons.addEventListener("click", async (e) => {
   else if (id === "c-jump-reveal") act("dmv_host_goto", { p_phase: "reveal", p_qindex: qi });
   else if (id === "c-lobby") act("dmv_host_goto", { p_phase: "lobby", p_qindex: 0 });
   else if (id === "c-final") act("dmv_host_goto", { p_phase: "final", p_qindex: Math.max(0, bank.length - 1) });
-  else if (id === "c-defaults") { prefs = { ...DEFAULTS, joinUrl: prefs.joinUrl }; setPref("offset", 0); }
+  else if (id === "c-defaults") { prefs = { ...DEFAULTS, joinUrl: prefs.joinUrl }; markKey = ""; setPref("offset", 0); }
   else if (id === "c-copy") { try { await navigator.clipboard.writeText(joinUrl()); say("已複製"); } catch { say("複製失敗，請手動選取上面的網址"); } }
   else if (id === "c-players-load") loadPlayers();
   else if (id === "c-save-q") saveQuestion();

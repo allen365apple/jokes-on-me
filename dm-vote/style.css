@@ -1,7 +1,7 @@
 /*
-  最後更新：2026-12-17 00:03（台北）
+  最後更新：2026-12-17 02:11（台北）
   誰幫忙的：OpenBot／Claude
-  修改摘要：看我私訊現場投票的樣式（手機頁＋大螢幕），配色取自演出簡報：黑底、白字、橘色重點、LINE 藍底白泡泡
+  修改摘要：螢光筆調淺；小視窗改成名次清單＋底下小字
 */
 :root {
   color-scheme: dark;
@@ -154,6 +154,25 @@ button:disabled { cursor: not-allowed; }
 #stage[data-side="on"] > img.slide { transform: scale(calc(1 - var(--panel-w, 22) / 100)); }
 #stage > img.slide.on { opacity: 1; }
 
+/* 答案強調：四種擺法共用的定位，個別效果看 data-mode */
+.marks { position: absolute; inset: 0; pointer-events: none; }
+.marks > i { position: absolute; display: block; border-radius: 0.9em; }
+.marks > svg { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; animation: spot-in 0.7s 0.3s ease forwards; }
+@keyframes spot-in { to { opacity: 0.62; } }
+.marks[data-mode="glow"] > i { border: 0.32em solid var(--orange); box-shadow: 0 0 1.4em 0.25em rgba(255, 163, 51, 0.85), inset 0 0 0.8em rgba(255, 163, 51, 0.45);
+  opacity: 0; animation: glow-in 1.8s ease forwards; }
+@keyframes glow-in { 0% { opacity: 0; transform: scale(1.25); } 18% { opacity: 1; transform: scale(1); } 34%, 66% { opacity: 0.35; } 50%, 82%, 100% { opacity: 1; } }
+.marks[data-mode="spot"] > i { border: 0.22em solid var(--orange); opacity: 0; animation: fade-in 0.5s 0.6s ease forwards !important; }
+@keyframes fade-in { to { opacity: 1; } }
+.marks[data-mode="zoom"] > i { border: 0.25em solid var(--orange); background-repeat: no-repeat; box-shadow: 0 0.6em 2em rgba(0, 0, 0, 0.6);
+  transform-origin: center; opacity: 0; animation: zoom-in 0.6s cubic-bezier(0.2, 1.5, 0.4, 1) forwards; }
+@keyframes zoom-in { from { opacity: 0; transform: scale(1); } to { opacity: 1; transform: scale(1.32); } }
+.marks[data-mode="marker"] > i { border-radius: 0.3em; background: rgba(255, 228, 0, 0.38); mix-blend-mode: multiply;
+  clip-path: inset(0 100% 0 0); animation: marker-in 0.55s ease-out forwards; }
+@keyframes marker-in { to { clip-path: inset(0 0 0 0); } }
+#stage[data-side="on"] > .marks { transform: scale(calc(1 - var(--panel-w, 22) / 100)); transform-origin: left center; }
+@media (prefers-reduced-motion: reduce) { .marks > i, .marks > svg { animation-duration: 0.01s !important; } }
+
 .lobby { position: absolute; inset: 0; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 4em; padding: 17em 6em 5em; }
 .lobby .side { display: grid; gap: 1em; }
 .lobby .side.left { justify-items: end; text-align: right; }
@@ -185,6 +204,16 @@ button:disabled { cursor: not-allowed; }
 .panel[data-pos="bl"] { bottom: 1em; left: 1em; }
 .panel[data-mode="side"] { inset: 0 0 0 auto; max-height: none; padding: 1.3em 0.8em 1em 1em; border: 0; border-left: 0.14em solid var(--orange); border-radius: 0; background: #000; box-shadow: none; animation: side-in 0.4s ease both; }
 @keyframes side-in { from { opacity: 0; transform: translateX(20%); } }
+/* 右上角小視窗：放在標題右邊的空位，投影片不縮小 */
+.panel[data-mode="mini"] { top: 0.7%; right: 0.6%; width: calc(var(--mini-w, 15.6) * 1%); max-height: none; padding: 0.55em 0.7em 0.6em;
+  border-width: 0.1em; border-radius: 0.8em; background: rgba(0, 0, 0, 0.9); font-size: calc(var(--mini, 1.3) * 1em); gap: 0.35em; animation: mini-in 0.35s ease both; }
+@keyframes mini-in { from { opacity: 0; transform: translateY(-0.6em); } }
+.panel[data-mode="mini"] ol { gap: 0.2em; }
+.panel[data-mode="mini"] ol li { grid-template-columns: auto 1fr auto; column-gap: 0.45em; font-size: 1em; line-height: 1.3; }
+.panel[data-mode="mini"] ol li i { color: var(--orange); font-size: 0.78em; font-weight: 900; }
+.panel[data-mode="mini"] ol li small { grid-column: auto; color: #ddd; font-size: 0.74em; }
+.panel[data-mode="mini"] .empty { font-size: 1em; color: #fff; }
+.panel[data-mode="mini"] .foot { margin-top: 0.1em; padding-top: 0.3em; border-top: 0.06em solid #444; color: #aaa; font-size: 0.62em; font-weight: 600; white-space: nowrap; }
 .panel h3 { margin: 0; font-size: 1.25em; font-weight: 900; line-height: 1.2; }
 .panel h3 b { color: var(--orange); font-size: 1.3em; }
 .panel h3 span { display: block; margin-top: 0.2em; color: #bbb; font-size: 0.62em; font-weight: 600; }
