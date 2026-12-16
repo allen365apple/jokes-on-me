@@ -1,0 +1,128 @@
+/*
+  最後更新：2026-12-17 03:27（台北）
+  誰幫忙的：OpenBot／Claude
+  修改摘要：修改題目頁樣式；頁首與題號列改不透明、下方送出區加實心底、標題斷行改自然
+*/
+/* 只給 edit.html 用；共用的顏色、按鈕、頁首在 style.css */
+.edit { --w: 720px; }
+.edit .p-head { background: #000; padding-left: max(18px, calc((100vw - var(--w)) / 2)); padding-right: max(18px, calc((100vw - var(--w)) / 2)); }
+.e-main { flex: 1; width: 100%; max-width: var(--w); margin: 0 auto; padding: 20px 16px 150px; }
+.edit .dock { padding-top: 26px; background: linear-gradient(#0000, #000 22px); }
+.edit .dock > * { max-width: calc(var(--w) - 32px); }
+.edit .dock-hint { text-align: center; line-height: 1.4; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.edit [id^="q"] { scroll-margin-top: calc(var(--head-h, 52px) + 58px); }
+
+/* 頁首右邊的「我是誰／換人」 */
+.edit .who { max-width: 60%; }
+.e-whobtn { display: inline-flex; align-items: center; gap: 8px; padding: 5px 6px 5px 12px; border: 1px solid #3a3a3a; border-radius: 99px; background: #111; color: #fff; font-size: 14px; font-weight: 800; }
+.e-whobtn span { padding: 2px 8px; border-radius: 99px; background: #2a2a2a; color: var(--orange); font-size: 12px; }
+
+.e-h1 { font-size: 26px; font-weight: 900; line-height: 1.35; text-wrap: balance; }
+.e-h2 { margin: 26px 0 12px; font-size: 18px; font-weight: 900; color: var(--orange); }
+
+/* ── 1. 選名字 ── */
+.e-who { display: grid; gap: 14px; }
+.e-who .lead { color: #ddd; }
+.e-continue {
+  display: flex; align-items: center; gap: 14px; width: 100%; margin-top: 6px; padding: 14px 18px; border: 0; border-radius: 20px;
+  background: var(--line-green); color: #06310e; font-size: 19px; font-weight: 800; text-align: left;
+}
+.e-continue img, .e-continue i { flex: none; width: 46px; height: 46px; border-radius: 50%; object-fit: cover; background: #fff; }
+.e-continue span { flex: 1; }
+.e-continue em { font-style: normal; font-size: 24px; font-weight: 900; }
+.e-continue:active { transform: scale(0.98); }
+.e-names { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+@media (min-width: 560px) { .e-names { grid-template-columns: repeat(4, 1fr); } }
+.e-name {
+  display: flex; align-items: center; gap: 10px; min-height: 62px; padding: 8px 12px; border: 3px solid transparent; border-radius: 20px;
+  background: var(--line-blue); color: var(--ink); font-size: 18px; font-weight: 900; text-align: left;
+}
+.e-name img, .e-name > i { flex: none; width: 42px; height: 42px; border-radius: 50%; object-fit: cover; background: #fff; }
+.e-name > i { display: grid; place-items: center; font-style: normal; }
+.e-name span { min-width: 0; overflow-wrap: anywhere; }
+.e-name.on { border-color: var(--orange); }
+.e-name:active { transform: scale(0.97); }
+.e-sumlink {
+  display: block; margin-top: 18px; padding: 15px 18px; border: 2px solid var(--orange); border-radius: 18px; color: var(--orange);
+  font-size: 17px; font-weight: 900; text-align: center; text-decoration: none;
+}
+.e-sumlink:active { background: #1e1408; }
+
+/* ── 2. 填寫 ── */
+.e-intro { display: grid; gap: 10px; margin-bottom: 14px; }
+.e-intro > p { font-size: 15.5px; line-height: 1.7; color: #ddd; }
+.e-intro b { color: #fff; }
+.e-flag { padding: 10px 14px; border-radius: 14px; background: #10233f; color: #cfe0ff !important; font-size: 14px !important; font-weight: 600; }
+.e-flag.warn { background: #3a2a10; color: #ffd9a3 !important; }
+
+/* 題號快速跳：橫向捲動、黏在頁首下面 */
+.e-nav {
+  position: sticky; top: var(--head-h, 52px); z-index: 4; display: flex; gap: 6px; margin: 0 -16px 8px; padding: 8px 16px;
+  overflow-x: auto; scrollbar-width: none; background: #000; border-bottom: 1px solid #1a1a1a;
+}
+.e-nav::-webkit-scrollbar { display: none; }
+.e-nav a {
+  position: relative; flex: none; padding: 7px 12px; border-radius: 99px; background: #1b1b1b; color: #ddd; font-size: 14px; font-weight: 800;
+  text-decoration: none; font-variant-numeric: tabular-nums;
+}
+.e-nav a i { margin-left: 4px; color: var(--line-green); font-style: normal; font-size: 12px; }
+.e-nav a i:empty { display: none; }
+
+.e-q { margin: 14px 0 22px; padding: 18px 14px 16px; border-radius: 24px; background: #141414; border: 1px solid #242424; }
+.e-qt { font-size: 20px; font-weight: 900; line-height: 1.45; text-wrap: pretty; }
+.e-note { margin-top: 10px; padding: 10px 12px; border-left: 4px solid var(--orange); border-radius: 6px; background: #22180a; color: #ffd9a3; font-size: 14px; line-height: 1.6; font-weight: 600; }
+.e-group { margin-top: 14px; padding: 14px 12px; border-radius: 20px; background: var(--line-blue); color: var(--ink); }
+.e-group h3 { margin: 0 4px 10px; font-size: 16px; font-weight: 900; line-height: 1.4; }
+
+.e-right { padding: 10px 12px; border-radius: 16px; background: var(--line-green); color: #06310e; }
+.e-right p { font-size: 13px; font-weight: 800; opacity: 0.8; }
+.e-right ul { display: grid; gap: 4px; margin-top: 4px; }
+.e-right li { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; font-size: 18px; font-weight: 900; line-height: 1.4; }
+.e-right li b { font-size: 16px; }
+.e-right li span { overflow-wrap: anywhere; }
+.e-right li small { padding: 1px 8px; border-radius: 99px; background: rgba(6, 49, 14, 0.14); font-size: 13px; font-weight: 800; }
+
+.e-wrongs { display: grid; gap: 10px; margin: 10px 0 0; padding: 0; list-style: none; }
+.e-w, .s-w { padding: 10px 12px 12px; border-radius: 16px; background: #fff; color: #111; border: 3px solid transparent; }
+.e-w.filled { border-color: var(--orange); }
+.e-orig { display: flex; align-items: baseline; gap: 8px; }
+.e-tag { flex: none; padding: 1px 7px; border-radius: 6px; background: #eceff4; color: #5a6475; font-size: 11.5px; font-weight: 800; }
+.e-text { min-width: 0; font-size: 17px; font-weight: 800; line-height: 1.4; overflow-wrap: anywhere; }
+.e-in { display: block; margin-top: 8px; }
+.e-in input {
+  width: 100%; padding: 12px 14px; border: 2px solid #cfd6e2; border-radius: 12px; background: #f6f8fb; color: #111;
+  font-size: 17px; font-weight: 700;
+}
+.e-in input::placeholder { color: #98a1b0; font-weight: 600; }
+.e-in input:focus { outline: none; border-color: var(--orange); background: #fff; }
+.e-w.dirty .e-in input { border-color: var(--orange); background: #fff8ee; }
+.e-end { margin: 26px 0 10px; line-height: 1.6; }
+
+/* ── 3. 總表 ── */
+.s-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 4px; }
+.s-chip { padding: 9px 14px; border: 1px solid #3a3a3a; border-radius: 99px; background: #151515; color: #ddd; font-size: 14px; font-weight: 800; }
+.s-chip[aria-pressed="true"] { background: var(--orange); border-color: var(--orange); color: #111; }
+.s-sel select { padding: 9px 12px; border: 1px solid #3a3a3a; border-radius: 99px; background: #151515; color: #ddd; font-size: 14px; font-weight: 800; }
+.s-actions { margin-top: 6px; }
+.e-back { display: block; text-align: center; text-decoration: none; font-size: 18px; padding: 14px 18px; }
+.s-list { display: grid; gap: 6px; margin-top: 8px; }
+.s-list li { display: grid; grid-template-columns: auto 1fr; align-items: baseline; gap: 2px 10px; padding: 8px 10px; border-radius: 10px; background: #fff3e0; }
+.s-list li b { padding: 1px 8px; border-radius: 99px; background: var(--orange); color: #111; font-size: 13px; font-weight: 900; white-space: nowrap; }
+.s-list li span { min-width: 0; font-size: 16px; font-weight: 800; line-height: 1.45; overflow-wrap: anywhere; }
+.s-list li time { grid-column: 2; color: #8a7a62; font-size: 11.5px; font-weight: 600; }
+.s-list li.mine { outline: 2px solid var(--orange); }
+.s-none { margin-top: 6px; color: #8a93a3; font-size: 14px; font-weight: 600; }
+
+/* 送出成功等小提示 */
+.e-toast {
+  position: fixed; left: 50%; top: calc(var(--head-h, 52px) + 12px); z-index: 9; transform: translateX(-50%); max-width: calc(100vw - 32px);
+  padding: 10px 18px; border-radius: 99px; white-space: nowrap; background: var(--line-green); color: #06310e; font-size: 15px; font-weight: 900;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.5); animation: pop 0.3s ease both;
+}
+
+@media (min-width: 760px) {
+  .e-main { padding-top: 32px; }
+  .e-q { padding: 24px 22px 20px; }
+  .e-group { padding: 16px 16px; }
+}

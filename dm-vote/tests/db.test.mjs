@@ -1,6 +1,6 @@
-// 最後更新：2026-12-17 00:03（台北）
+// 最後更新：2026-12-17 03:29（台北）
 // 誰幫忙的：OpenBot／Claude
-// 修改摘要：用記憶體中的 PostgreSQL 驗證進場、作答、判分、公布、排行、權限與控台操作
+// 修改摘要：修改題目頁測試改用八位成員名字、驗證名單外被擋；正解改從題庫算，不寫在測試檔
 //
 // 不連網、不碰正式資料庫。執行：npm test
 import test from "node:test";
@@ -219,7 +219,8 @@ test("整場流程", { skip: !(existsSync(seedPath) && existsSync(keysPath)) && 
   await t.test("正式場不受測試場影響", async () => {
     s = await call("dmv_state", "DM2026");
     assert.deepEqual([s.phase, s.player_count, s.question_count], ["lobby", 0, 15]);
-    await fails(call("dmv_host_advance", "DM2026", KEY, "lobby", 0), /密碼/);
+    // 兩場的控台密碼目前被設成一樣（柏文指定），一樣時就不測「拿排練場密碼開不了正式場」
+    if (keys.DM2026 !== KEY) await fails(call("dmv_host_advance", "DM2026", KEY, "lobby", 0), /密碼/);
   });
 
   await t.test("匿名訪客的權限", async () => {
@@ -237,6 +238,138 @@ test("整場流程", { skip: !(existsSync(seedPath) && existsSync(keysPath)) && 
       await fails(db.query("select dmv_grade('[]'::jsonb, '[]'::jsonb, '[]'::jsonb)"), /permission denied/);
       await fails(db.query("select dmv_board((select id from dmv_sessions limit 1), 99, null)"), /permission denied/);
       assert.equal((await db.query("select dmv_state($1) as v", [CODE])).rows[0].v.phase, "lobby");
+    } finally {
+      await db.exec("reset role");
+    }
+  });
+});
+
+test("修改題目頁", { skip: !(existsSync(seedPath) && existsSync(keysPath) && keys.EDIT_TOKEN) && "沒有題庫、密碼檔或 EDIT_TOKEN" }, async (t) => {
+  const { db, call } = await boot();
+  const TOKEN = keys.EDIT_TOKEN;
+  const J = (v) => JSON.stringify(v);
+  const before = J((await db.query("select idx, title, parts, answers from dmv_questions order by session_id, idx")).rows);
+
+  await t.test("代碼錯誤或沒帶都被擋", async () => {
+    for (const bad of [null, "", "short", "x".repeat(16), TOKEN + "x", TOKEN.toLowerCase() === TOKEN ? TOKEN.toUpperCase() : TOKEN.toLowerCase()]) {
+      await fails(call("dmv_edit_questions", bad), /專屬連結/);
+      await fails(call("dmv_edit_summary", bad), /專屬連結/);
+      await fails(call("dmv_edit_mine", bad, "柏文"), /專屬連結/);
+      await fails(call("dmv_edit_submit", bad, "柏文", J([])), /專屬連結/);
+    }
+    // 控台密碼不能拿來當代碼
+    await fails(call("dmv_edit_questions", keys.DM2026), /專屬連結/);
+  });
+
+  let qs;
+  await t.test("只回傳指定題目，沒有數字題與猜人題", async () => {
+    qs = await call("dmv_edit_questions", TOKEN);
+    assert.deepEqual(qs.map((q) => q.idx + 1), [2, 3, 4, 5, 7, 8, 9, 10, 11, 12, 13]);
+    assert.ok(qs.every((q) => q.parts.every((p) => p.kind !== "number")));
+    assert.ok(qs.every((q) => Array.isArray(q.answers) && q.answers.length === q.parts.length), "要附正解");
+    assert.ok(!J(qs).includes("slide"), "不需要圖檔名稱");
+    // 就算把數字題列進設定，也不會出現
+    await db.exec("update dmv_edit_config set questions = questions || '{14,15}'");
+    assert.equal((await call("dmv_edit_questions", TOKEN)).length, 11);
+    await db.exec("update dmv_edit_config set questions = '{2,3,4,5,7,8,9,10,11,12,13}'");
+  });
+
+  const Q2 = 1, Q4 = 3, Q12 = 11, Q13 = 12;
+  // 正解與錯誤選項的編號從不上傳的題庫算出來，不寫死在會上傳的測試檔裡
+  const bank = JSON.parse(readFileSync(new URL("../questions.private.json", here), "utf8")).questions;
+  const wrongOf = (qi, pi = 0) => {
+    const q = bank[qi], opts = J(q.parts[pi].options);
+    // 幾格共用同一組選項（例如 Q13）時，任何一格的正解都不算錯誤選項
+    const right = new Set(q.parts.flatMap((p, i) => (J(p.options) === opts ? [q.answers[i]].flat().map(Number) : [])));
+    return q.parts[pi].options.map((_, i) => i).filter((i) => !right.has(i));
+  };
+  const W2 = wrongOf(Q2), R2 = Number(bank[Q2].answers[0]);
+  const W4 = wrongOf(Q4, 1)[1];
+  const W12 = wrongOf(Q12)[0], R12 = Number(bank[Q12].answers[0][1]);
+  const W13 = wrongOf(Q13).at(-1), R13b = Number(bank[Q13].answers[1]);
+  assert.equal(W2.length, 3);
+  await t.test("送出、覆蓋、清空撤回", async () => {
+    let mine = await call("dmv_edit_submit", TOKEN, "  柏文 ", J([
+      { q: Q2, part: 0, opt: W2[0], body: "  我們太 帥\n了 " },
+      { q: Q2, part: 0, opt: W2[1], body: "" },
+      { q: Q4, part: 1, opt: W4, body: "晚上我開心到飛起來" },
+      { q: Q12, part: 0, opt: W12, body: "大帥哥前輩" },
+      { q: Q13, part: 0, opt: W13, body: "路人甲" },
+    ]));
+    assert.deepEqual(mine.map((m) => [m.q, m.part, m.opt, m.body]),
+      [[Q2, 0, W2[0], "我們太 帥 了"], [Q4, 1, W4, "晚上我開心到飛起來"], [Q12, 0, W12, "大帥哥前輩"], [Q13, 0, W13, "路人甲"]]);
+    assert.equal((await call("dmv_edit_mine", TOKEN, "柏文")).length, 4, "名字前後空白不影響");
+    assert.equal((await call("dmv_edit_mine", TOKEN, "大弋")).length, 0);
+
+    await call("dmv_edit_submit", TOKEN, "大弋", J([{ q: Q2, part: 0, opt: W2[0], body: "乙的版本" }]));
+    // 覆蓋自己的、清空撤回自己的，不影響別人
+    mine = await call("dmv_edit_submit", TOKEN, "柏文", J([
+      { q: Q2, part: 0, opt: W2[0], body: "改過的版本" },
+      { q: Q4, part: 1, opt: W4, body: "   " },
+      { q: Q12, part: 0, opt: W12 },
+    ]));
+    assert.deepEqual(mine.map((m) => [m.q, m.opt, m.body]), [[Q2, W2[0], "改過的版本"], [Q13, W13, "路人甲"]]);
+    assert.equal((await call("dmv_edit_mine", TOKEN, "大弋"))[0].body, "乙的版本");
+    assert.equal((await db.query("select count(*)::int n from dmv_suggestions")).rows[0].n, 3);
+  });
+
+  await t.test("不能改正解、不存在的選項、不開放的題目", async () => {
+    const one = (it) => call("dmv_edit_submit", TOKEN, "柏文", J([it]));
+    await fails(one({ q: Q2, part: 0, opt: R2, body: "x" }), /不能改/);      // 正解
+    await fails(one({ q: Q2, part: 0, opt: 9, body: "x" }), /不能改/);       // 不存在
+    await fails(one({ q: Q2, part: 1, opt: 0, body: "x" }), /不能改/);       // 不存在的格
+    await fails(one({ q: Q12, part: 0, opt: R12, body: "x" }), /不能改/);    // 多選的正解之一
+    await fails(one({ q: Q13, part: 0, opt: R13b, body: "x" }), /不能改/);   // 別格的正解
+    await fails(one({ q: Q13, part: 1, opt: W13, body: "x" }), /不能改/);      // 共用選項只記在第一格
+    await fails(one({ q: 0, part: 0, opt: 0, body: "x" }), /不開放/);        // Q1 猜人
+    await fails(one({ q: 13, part: 0, opt: 0, body: "x" }), /不開放/);       // Q14 數字
+    await fails(one({ q: 99, part: 0, opt: 0, body: "x" }), /不開放/);
+    await fails(one({ q: "1", part: 0, opt: 0, body: "x" }), /格式/);
+    await fails(call("dmv_edit_submit", TOKEN, "柏文", J({ q: 1 })), /格式/);
+    // 整批有一筆錯就整批不寫入
+    await fails(call("dmv_edit_submit", TOKEN, "芭樂", J([{ q: Q2, part: 0, opt: W2[0], body: "好" }, { q: Q2, part: 0, opt: R2, body: "壞" }])), /不能改/);
+    assert.equal((await call("dmv_edit_mine", TOKEN, "芭樂")).length, 0);
+  });
+
+  await t.test("字數與筆數限制", async () => {
+    // 名字只接受八位成員；林靖、其他、自己亂打的都不行
+    for (const bad of ["   ", "林靖", "其他", "柏文2", "一".repeat(21), null])
+      await fails(call("dmv_edit_submit", TOKEN, bad, J([{ q: Q2, part: 0, opt: W2[0], body: "x" }])), /成員名單/);
+    for (const ok of ["傑哥", "柏文", "大弋", "竹節蟲", "芭樂", "兔子", "巧達", "又又"]) await call("dmv_edit_submit", TOKEN, ok, J([]));
+    assert.equal((await db.query("select count(*)::int n from dmv_suggestions where author not in ('柏文','大弋')")).rows[0].n, 0);
+    await fails(call("dmv_edit_submit", TOKEN, "柏文", J([{ q: Q2, part: 0, opt: W2[2], body: "字".repeat(61) }])), /60/);
+    const ok = await call("dmv_edit_submit", TOKEN, "柏文", J([{ q: Q2, part: 0, opt: W2[2], body: "字".repeat(60) }]));
+    assert.ok(ok.some((m) => m.body.length === 60));
+    await fails(call("dmv_edit_submit", TOKEN, "柏文", J(Array.from({ length: 301 }, () => ({ q: Q2, part: 0, opt: W2[0], body: "" })))), /300/);
+  });
+
+  await t.test("總表", async () => {
+    const s = await call("dmv_edit_summary", TOKEN);
+    assert.equal(s.questions.length, 11);
+    const rows = s.suggestions.map((x) => [x.q, x.part, x.opt, x.author, x.body]);
+    assert.deepEqual(rows.filter((r) => r[0] === Q2 && r[2] === W2[0]).map((r) => r[3]).sort(), ["大弋", "柏文"]);
+    assert.ok(rows.some((r) => r[0] === Q13 && r[2] === W13 && r[3] === "柏文" && r[4] === "路人甲"));
+    assert.ok(s.suggestions.every((x) => x.updated_at), "要附時間");
+    assert.equal(s.suggestions.length, 4);
+  });
+
+  await t.test("正式題目沒有被改到", async () => {
+    assert.equal(J((await db.query("select idx, title, parts, answers from dmv_questions order by session_id, idx")).rows), before);
+  });
+
+  await t.test("匿名訪客不能直接讀寫新表、不能呼叫內部函式", async () => {
+    await db.exec("set role anon");
+    try {
+      for (const tbl of ["dmv_suggestions", "dmv_edit_config"]) {
+        const r = await db.query(`select * from ${tbl}`).then((x) => x.rows.length, (e) => e.message);
+        assert.ok(r === 0 || /permission denied/.test(r), `${tbl} 不能直接讀：${r}`);
+      }
+      await fails(db.query("insert into dmv_suggestions (session_id, qindex, part, opt, author, body) select id, 1, 0, 0, 'x', 'x' from dmv_sessions limit 1"), /permission denied|row-level security/);
+      await fails(db.query("select dmv_edit_check($1)", [TOKEN]), /permission denied/);
+      await fails(db.query("select dmv_edit_list((select id from dmv_sessions limit 1))"), /permission denied/);
+      await fails(db.query("select dmv_edit_mine_of((select id from dmv_sessions limit 1), 'x')"), /permission denied/);
+      await fails(db.query("select dmv_edit_wrong_opt('[]'::jsonb, '[]'::jsonb, 0, 0)"), /permission denied/);
+      assert.equal((await db.query("select dmv_edit_questions($1) as v", [TOKEN])).rows[0].v.length, 11, "公開函式可以用");
     } finally {
       await db.exec("reset role");
     }

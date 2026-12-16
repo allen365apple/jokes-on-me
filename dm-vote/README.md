@@ -1,7 +1,7 @@
 <!--
-最後更新：2026-12-17 00:03（台北）
+最後更新：2026-12-17 03:27（台北）
 誰幫忙的：OpenBot／Claude
-修改摘要：看我私訊現場投票第一版的操作說明
+修改摘要：新增「修改題目頁」（團隊替錯誤選項寫建議、總表）的使用說明
 -->
 
 # 看我私訊現場投票
@@ -16,6 +16,18 @@
 | `screen.html` | 大螢幕＋控台 | 第一次開要輸入控台密碼（這台電腦會記住） |
 
 網址後面加 `?code=DMTEST` 是**排練場**，資料和正式場（`DM2026`）完全分開，排練用它。
+
+## 修改題目頁（團隊寫更好笑的錯誤選項）
+
+`edit.html` 給看我笑話八位成員替選擇題寫更好笑的錯誤選項，柏文再從總表挑要用的。**只會寫進建議表，不會改到正式題目。**
+
+- **網址要帶團隊專屬代碼**：`edit.html?t=代碼`。代碼存在不上傳的 `keys.private.json` 的 `EDIT_TOKEN`（資料庫裡在不公開的 `dmv_edit_config`）。沒帶或帶錯會顯示「請用團隊給的專屬連結開啟」，看不到題目和正解。
+- **總表**：`edit.html?t=代碼#summary`（選名字那頁下面也有「直接看大家的建議總表」）。每題列出正確答案（綠色）、每個錯誤選項下面是誰建議了什麼；可以「只看有建議的」或只看某個人。
+- **怎麼用**：選名字（只有傑哥、柏文、大弋、竹節蟲、芭樂、兔子、巧達、又又，這台裝置會記住）→ 每題看正確答案與 AI 寫的錯誤選項，在下面輸入欄寫替代答案 → 可以只寫幾個、整題跳過 → 按下面的「送出建議」→ 跳到總表。
+- **再改**：同一個人再進來，之前寫的會帶回輸入欄；改完再送出就覆蓋，清空再送出＝撤回。還沒送出的字會自動存成這台裝置的草稿。
+- **開放的題目**：Q2、Q3、Q4、Q5、Q7～Q13（數字題 Q14、Q15 與猜人題 Q1、Q6 不開放）。要改：在 Supabase 執行 `update dmv_edit_config set questions = '{2,3,4}';`。Q13 三格共用 8 個名字，只列一次。
+- **限制**（伺服器端檢查）：名字只收上面八位；每個建議 1～60 字；一次最多 300 筆。要加人：`edit.mjs` 的 `MEMBERS` 和 `supabase-schema.sql` 的 `dmv_edit_submit` 一起改。
+- **實測**：`npm start` 後 `node tools/edit-check.mjs`（手機＋電腦各走一次，會用四位成員名字寫入正式建議表，跑完自動撤回；那四個名字已有真的建議就不跑）。
 
 ## 現場流程
 
@@ -57,13 +69,14 @@
 |---|---|---|
 | `index.html` `phone.mjs` | 手機頁 | ✓ |
 | `screen.html` `screen.mjs` | 大螢幕與控台 | ✓ |
+| `edit.html` `edit.mjs` `edit.css` | 修改題目頁（團隊專用，要帶代碼） | ✓（不含代碼與正解） |
 | `shared.mjs` `config.mjs` `style.css` | 共用程式、公開連線設定、樣式 | ✓ |
 | `slides/` | 簡報第 15～45 頁的圖（答案頁檔名是亂碼） | 看「還沒決定的事」 |
 | `avatars/` `vendor/` | 成員頭像、Supabase 與 QR Code 程式庫 | ✓ |
 | `supabase-schema.sql` | 資料表與函式（不含秘密） | ✓ |
 | `supabase-seed.private.sql` | 場次與控台密碼 | ✗ 已排除 |
 | `questions.private.json` | 題目、選項、正解、圖檔對照 | ✗ 已排除 |
-| `keys.private.json` | 正式場與排練場的控台密碼（工具與測試從這裡讀） | ✗ 已排除 |
+| `keys.private.json` | 正式場與排練場的控台密碼、修改題目頁的專屬連結代碼 `EDIT_TOKEN`（工具與測試從這裡讀） | ✗ 已排除 |
 | `tools/` `tests/` | 匯入題目、模擬測試 | ✓ |
 
 資料庫用既有的 Supabase 專案 `jokes-on-me`，所有東西以 `dmv_` 開頭，和現場投票、支薪好友問答互不影響。
@@ -75,6 +88,7 @@ npm start                                  # 本機預覽 http://127.0.0.1:8770/
 npm test                                   # 資料庫邏輯測試（不連網）
 node tools/live-check.mjs 60               # 對排練場模擬 60 人同時作答
 node tools/browser-check.mjs               # 用真的瀏覽器走完整場並截圖（要先 npm start）
+node tools/edit-check.mjs                  # 修改題目頁實測（要先 npm start，跑完會清掉測試建議）
 node tools/import-questions.mjs DM2026 <控台密碼>   # 把 questions.private.json 匯入
 ```
 
@@ -94,4 +108,4 @@ node tools/import-questions.mjs DM2026 <控台密碼>   # 把 questions.private.
 
 - **發布位置**：2026-12-17 已上傳 GitHub Pages（柏文同意），簡報截圖會在公開網路上。
 - **明信片 QR Code 的網址**：要先定案才能印。
-- **錯誤選項**：先由 AI 出的，柏文還會再改。
+- **錯誤選項**：先由 AI 出的；團隊用修改題目頁寫建議，柏文看總表決定。採用後要改控台「改題目」與簡報圖。

@@ -1,6 +1,6 @@
--- 最後更新：2026-12-17 00:03（台北）
+-- 最後更新：2026-12-17 03:22（台北）
 -- 誰幫忙的：OpenBot／Claude
--- 修改摘要：公布答案時多回傳累計排行（前三名與自己的名次）
+-- 修改摘要：修改題目頁的建議表與函式；送出建議的名字只接受八位成員
 --
 -- ═══════════════════════════════════════════════════════════
 -- 看我私訊現場投票 — 資料庫建置（可公開，不含任何秘密）
@@ -554,3 +554,168 @@ revoke execute on function dmv_set_phase(uuid, text, int) from public, anon, aut
 revoke execute on function dmv_sid(text) from public, anon, authenticated;
 revoke execute on function dmv_grade(jsonb, jsonb, jsonb) from public, anon, authenticated;
 revoke execute on function dmv_check_picks(jsonb, jsonb) from public, anon, authenticated;
+
+-- ═══════════════════════════════════════════════════════════
+-- 修改題目頁（edit.html）：團隊夥伴替錯誤選項寫更好笑的版本
+-- 2026-12-17 新增。只會寫進 dmv_suggestions，不會改到 dmv_questions。
+-- 用「團隊專屬連結」的代碼驗證身分；代碼存在 dmv_edit_config（不公開），
+-- 實際的值寫在 supabase-seed.private.sql 與 keys.private.json（都不上傳）。
+-- ═══════════════════════════════════════════════════════════
+
+-- ── 設定（不公開）：哪一場、代碼、開放修改哪幾題 ─────────────
+-- questions 是題號（Q 幾，從 1 開始）。數字題就算列進來也不會出現。
+-- 之後要改開放的題目：update dmv_edit_config set questions = '{2,3,4}';
+create table if not exists dmv_edit_config (
+  session_id uuid primary key references dmv_sessions(id) on delete cascade,
+  token      text not null unique check (char_length(token) >= 12),
+  questions  int[] not null default '{2,3,4,5,7,8,9,10,11,12,13}'
+);
+
+-- ── 建議（不公開，只能透過函式讀寫）─────────────────────────
+-- part：第幾格（從 0 開始）。好幾格共用同一組選項時（例如 Q13），記在第一格。
+-- opt ：選項編號（從 0 開始），只能是錯誤選項。同一人同一選項只有一筆。
+create table if not exists dmv_suggestions (
+  session_id uuid not null references dmv_sessions(id) on delete cascade,
+  qindex     int  not null,
+  part       int  not null,
+  opt        int  not null,
+  author     text not null,
+  body       text not null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  primary key (session_id, qindex, part, opt, author)
+);
+
+alter table dmv_edit_config enable row level security;
+alter table dmv_suggestions enable row level security;
+revoke all on table dmv_edit_config from anon, authenticated;
+revoke all on table dmv_suggestions from anon, authenticated;
+
+-- 內部：檢查代碼，回傳場次 id
+create or replace function dmv_edit_check(p_token text)
+returns uuid language plpgsql stable security definer set search_path = public as $$
+declare v_id uuid;
+begin
+  if p_token is null or char_length(p_token) < 12 then raise exception '請用團隊給的專屬連結開啟'; end if;
+  select session_id into v_id from dmv_edit_config where token = p_token;
+  if v_id is null then raise exception '請用團隊給的專屬連結開啟'; end if;
+  return v_id;
+end $$;
+
+-- 內部：這個（格, 選項）能不能收建議＝是這組選項的第一格、選項存在、而且不是任何共用這組選項的格子的正解
+create or replace function dmv_edit_wrong_opt(p_parts jsonb, p_answers jsonb, p_part int, p_opt int)
+returns boolean language plpgsql immutable as $$
+declare part jsonb; j int;
+begin
+  if p_part < 0 or p_part >= jsonb_array_length(p_parts) then return false; end if;
+  part := p_parts -> p_part;
+  if part->>'kind' not in ('choice', 'multi') then return false; end if;
+  if p_opt < 0 or p_opt >= jsonb_array_length(part->'options') then return false; end if;
+  for j in 0 .. jsonb_array_length(p_parts) - 1 loop
+    if p_parts->j->>'kind' = part->>'kind' and p_parts->j->'options' = part->'options' then
+      if j < p_part then return false; end if;           -- 不是這組的第一格
+      if part->>'kind' = 'choice' and (p_answers->>j)::int = p_opt then return false; end if;
+      if part->>'kind' = 'multi' and (p_answers->j) @> to_jsonb(p_opt) then return false; end if;
+    end if;
+  end loop;
+  return true;
+end $$;
+
+-- 內部：開放修改的題目（含正解）。整題有數字格的不算。
+create or replace function dmv_edit_list(p_sid uuid)
+returns jsonb language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_agg(jsonb_build_object('idx', q.idx, 'title', q.title, 'parts', q.parts, 'answers', q.answers)
+                            order by q.idx), '[]'::jsonb)
+  from dmv_questions q join dmv_edit_config c on c.session_id = q.session_id
+  where q.session_id = p_sid
+    and (q.idx + 1) = any(c.questions)
+    and not exists (select 1 from jsonb_array_elements(q.parts) p where p->>'kind' not in ('choice', 'multi'))
+$$;
+
+-- 內部：某人目前的建議
+create or replace function dmv_edit_mine_of(p_sid uuid, p_author text)
+returns jsonb language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_agg(jsonb_build_object('q', qindex, 'part', part, 'opt', opt, 'body', body)
+                            order by qindex, part, opt), '[]'::jsonb)
+  from dmv_suggestions where session_id = p_sid and author = btrim(p_author)
+$$;
+
+-- 修改題目頁：取得可以改的題目（含正解與目前選項文字）
+create or replace function dmv_edit_questions(p_token text)
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+begin
+  return dmv_edit_list(dmv_edit_check(p_token));
+end $$;
+
+-- 修改題目頁：讀某人已送出的建議
+create or replace function dmv_edit_mine(p_token text, p_author text)
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare v_id uuid;
+begin
+  v_id := dmv_edit_check(p_token);
+  return dmv_edit_mine_of(v_id, coalesce(p_author, ''));
+end $$;
+
+-- 修改題目頁：整批送出某人的建議。body 空白＝刪掉那一筆（撤回）。回傳這個人送出後的所有建議。
+-- p_items：[{q:題目編號(idx), part:格, opt:選項, body:文字}]
+create or replace function dmv_edit_submit(p_token text, p_author text, p_items jsonb)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare v_id uuid; v_author text; it jsonb; v_q int; v_part int; v_opt int; v_body text; q dmv_questions%rowtype;
+begin
+  v_id := dmv_edit_check(p_token);
+  v_author := btrim(regexp_replace(coalesce(p_author, ''), '\s+', ' ', 'g'));
+  -- 只接受看我笑話八位成員（和 edit.mjs 的 MEMBERS 一致；要加人兩邊一起改）
+  if not v_author = any (array['傑哥', '柏文', '大弋', '竹節蟲', '芭樂', '兔子', '巧達', '又又']) then
+    raise exception '名字不在成員名單裡';
+  end if;
+  if p_items is null or jsonb_typeof(p_items) <> 'array' then raise exception '資料格式不正確'; end if;
+  if jsonb_array_length(p_items) > 300 then raise exception '一次最多送 300 筆'; end if;
+  for it in select * from jsonb_array_elements(p_items) loop
+    if jsonb_typeof(it) <> 'object' or jsonb_typeof(it->'q') <> 'number' or jsonb_typeof(it->'part') <> 'number'
+       or jsonb_typeof(it->'opt') <> 'number' or (it ? 'body' and jsonb_typeof(it->'body') not in ('string', 'null')) then
+      raise exception '資料格式不正確';
+    end if;
+    v_q := (it->>'q')::int; v_part := (it->>'part')::int; v_opt := (it->>'opt')::int;
+    v_body := btrim(regexp_replace(coalesce(it->>'body', ''), '\s+', ' ', 'g'));
+    select * into q from dmv_questions where session_id = v_id and idx = v_q;
+    if not found or not exists (select 1 from jsonb_array_elements(dmv_edit_list(v_id)) e where (e->>'idx')::int = v_q) then
+      raise exception '第 % 題不開放修改', v_q + 1;
+    end if;
+    if not dmv_edit_wrong_opt(q.parts, q.answers, v_part, v_opt) then
+      raise exception 'Q% 的這個選項不能改', v_q + 1;
+    end if;
+    if char_length(v_body) = 0 then
+      delete from dmv_suggestions
+      where session_id = v_id and qindex = v_q and part = v_part and opt = v_opt and author = v_author;
+    elsif char_length(v_body) > 60 then
+      raise exception '建議最多 60 個字（Q%）', v_q + 1;
+    else
+      insert into dmv_suggestions (session_id, qindex, part, opt, author, body)
+      values (v_id, v_q, v_part, v_opt, v_author, v_body)
+      on conflict (session_id, qindex, part, opt, author)
+      do update set body = excluded.body,
+                    updated_at = case when dmv_suggestions.body = excluded.body then dmv_suggestions.updated_at else now() end;
+    end if;
+  end loop;
+  return dmv_edit_mine_of(v_id, v_author);
+end $$;
+
+-- 修改題目頁：總表＝題目（含正解）＋所有人的建議
+create or replace function dmv_edit_summary(p_token text)
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare v_id uuid;
+begin
+  v_id := dmv_edit_check(p_token);
+  return jsonb_build_object(
+    'questions', dmv_edit_list(v_id),
+    'suggestions', coalesce((
+      select jsonb_agg(jsonb_build_object('q', qindex, 'part', part, 'opt', opt, 'author', author,
+                                          'body', body, 'updated_at', updated_at)
+                       order by qindex, part, opt, updated_at)
+      from dmv_suggestions where session_id = v_id), '[]'::jsonb));
+end $$;
+
+revoke execute on function dmv_edit_check(text) from public, anon, authenticated;
+revoke execute on function dmv_edit_wrong_opt(jsonb, jsonb, int, int) from public, anon, authenticated;
+revoke execute on function dmv_edit_list(uuid) from public, anon, authenticated;
+revoke execute on function dmv_edit_mine_of(uuid, text) from public, anon, authenticated;
