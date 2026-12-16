@@ -1,0 +1,14 @@
+{
+  "name": "dm-vote",
+  "private": true,
+  "type": "module",
+  "description": "看我私訊現場投票：本機預覽與自動測試用（網站本身不需要打包）",
+  "scripts": {
+    "start": "node dev-server.mjs",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.2.17",
+    "playwright-core": "1.56"
+  }
+}

@@ -1,0 +1,63 @@
+<!doctype html>
+<!--
+  最後更新：2026-12-17 00:03（台北）
+  誰幫忙的：OpenBot／Claude
+  修改摘要：看我私訊投票的大螢幕＋控台頁（簡報畫面、QR Code、作答人數、答對名單、總排行）
+-->
+<html lang="zh-Hant">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#000000" />
+    <meta name="robots" content="noindex" />
+    <meta name="referrer" content="no-referrer" />
+    <title>看我私訊投票｜大螢幕</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@600;800;900&display=swap" />
+    <link rel="stylesheet" href="./style.css?v=4" />
+    <script src="./vendor/supabase.js"></script>
+    <script src="./vendor/qrcode.js"></script>
+    <script type="module" src="./screen.mjs?v=2"></script>
+  </head>
+  <body class="screen">
+    <div id="viewport">
+      <div id="stage">
+        <img id="slide" class="slide" alt="" />
+        <section id="lobby" class="lobby" hidden>
+          <div class="side left">
+            <p class="step">拿出手機<br />掃 <b>QR Code</b><br />輸入名字</p>
+            <p id="join-url" class="url"></p>
+          </div>
+          <div id="qr" class="qr-box" aria-label="觀眾進場 QR Code"></div>
+          <div class="side right">
+            <p class="count-label">已進場</p>
+            <p class="count"><span id="player-count">0</span><small>人</small></p>
+          </div>
+        </section>
+        <div id="badge" class="badge" hidden></div>
+        <aside id="panel" class="panel" data-pos="tr" hidden></aside>
+        <section id="final" class="final" hidden></section>
+      </div>
+    </div>
+
+    <div class="hud" id="hud">
+      <button id="btn-full" title="全螢幕（F）">全螢幕</button>
+      <button id="btn-console" title="控制台（C）">控制台</button>
+      <span id="hud-text"></span>
+    </div>
+
+    <div id="gate" class="gate" hidden>
+      <form id="gate-form" autocomplete="off">
+        <h1>看我私訊投票・控台</h1>
+        <p class="muted">請輸入控台密碼。輸入一次後這台電腦會記住。</p>
+        <input id="gate-key" type="password" placeholder="控台密碼" required />
+        <p id="gate-error" class="error" role="alert" hidden></p>
+        <button class="btn-main" type="submit">進入</button>
+      </form>
+    </div>
+
+    <aside id="console" class="console" hidden></aside>
+    <noscript>請啟用 JavaScript。</noscript>
+  </body>
+</html>

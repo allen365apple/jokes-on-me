@@ -1,0 +1,522 @@
+// 最後更新：2026-12-17 00:03（台北）
+// 誰幫忙的：OpenBot／Claude
+// 修改摘要：大螢幕與控台：空白鍵一步一步走（進場 → 題目 → 公布 → … → 總排行），含預先載入、控制台與題目編輯
+import { code, isRehearsal, sb, rpc, watchSession, store, $, $$, esc, secs, splitTitle, pickText } from "./shared.mjs?v=1";
+
+const KEY_STORE = `dmv:${code}:key`;
+const PREF_STORE = "dmv:screen:prefs";
+const DEFAULTS = { offset: 0, qr: 30, panel: 1.8, panelW: 22, panelMode: "side", panelPos: "tr", alpha: 0.86, maxNames: 30, showPanel: true, showBadge: true, badge: 1.5, joinUrl: "" };
+
+let prefs = { ...DEFAULTS, ...store.get(PREF_STORE, {}) };
+let key = null;
+let st = null;            // 目前場次狀態
+let bank = [];            // 全部題目（含正解與圖檔）
+let results = {};         // 題號 → 公布資料
+let finalData = null;
+let busy = false;
+let consoleOpen = false;
+let loaded = { done: 0, failed: 0, total: 0 };
+let online = true;
+let watcher = null, counterChannel = null;
+
+const stage = $("#stage"), slide = $("#slide"), lobby = $("#lobby"), badge = $("#badge"), panel = $("#panel"), finalEl = $("#final");
+const host = (fn, extra = {}) => rpc(fn, { p_code: code, p_secret: key, ...extra });
+
+// ── 控台密碼 ────────────────────────────────────────────────
+function takeKeyFromUrl() {
+  const url = new URL(location.href), k = url.searchParams.get("key");
+  if (!k) return null;
+  url.searchParams.delete("key");               // 不讓密碼留在網址列與投影畫面上
+  history.replaceState(null, "", url);
+  return k;
+}
+
+async function enter(candidate) {
+  key = candidate;
+  bank = await host("dmv_host_questions");      // 密碼錯會在這裡丟錯
+  store.set(KEY_STORE, key);
+  $("#gate").hidden = true;
+}
+
+async function boot() {
+  applyPrefs();
+  const candidate = takeKeyFromUrl() || store.get(KEY_STORE);
+  if (candidate) {
+    try { await enter(candidate); } catch (e) { showGate(e.message); return; }
+    start();
+  } else showGate();
+}
+
+function showGate(message) {
+  key = null;
+  $("#gate").hidden = false;
+  const err = $("#gate-error");
+  err.hidden = !message; err.textContent = message || "";
+  $("#gate-key").focus();
+}
+
+$("#gate-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  try { await enter($("#gate-key").value.trim()); start(); }
+  catch (ex) { showGate(ex.message); }
+});
+
+// ── 啟動：預先載入所有圖、開始同步 ──────────────────────────
+const slideUrl = (name) => `./slides/${name}`;
+
+function preload() {
+  const names = ["cover.jpg", ...bank.flatMap((q) => [q.slide_q, q.slide_a])].filter(Boolean);
+  loaded = { done: 0, failed: 0, total: names.length };
+  for (const name of names) {
+    const img = new Image();
+    img.decoding = "async";
+    img.onload = () => { loaded.done++; hud(); };
+    img.onerror = () => { loaded.failed++; hud(); };
+    img.src = slideUrl(name);
+    (preload.keep ??= []).push(img);            // 留住參照，瀏覽器才不會把圖丟掉
+  }
+}
+
+async function start() {
+  preload();
+  await refresh();
+  watcher = watchSession({ onRev: () => refresh(), onConn: (c) => { online = c.online; hud(); }, slowMs: 3000, fastMs: 1500 });
+  watcher.start();
+  watchCounters();
+  setInterval(() => { if (st && (st.phase === "lobby" || st.phase === "open")) refreshCounts(); }, 2500);
+}
+
+function watchCounters() {
+  if (!st) return;
+  counterChannel = sb.channel(`dmv-counters-${code}`)
+    .on("postgres_changes", { event: "UPDATE", schema: "public", table: "dmv_counters", filter: `session_id=eq.${st.session_id}` },
+      (payload) => setCounts(payload.new.player_count, payload.new.answered_count))
+    .subscribe();
+}
+
+function setCounts(players, answered) {
+  if (!st) return;
+  st.player_count = players; st.answered_count = answered;
+  paintCounts();
+}
+
+async function refreshCounts() {
+  try {
+    const { data } = await sb.from("dmv_counters").select("player_count,answered_count").eq("session_id", st.session_id).maybeSingle();
+    if (data) setCounts(data.player_count, data.answered_count);
+  } catch { /* 下一輪再試 */ }
+}
+
+let refreshing = null;
+async function refresh() {
+  if (refreshing) return refreshing;
+  refreshing = (async () => {
+    try {
+      apply(await rpc("dmv_state", { p_code: code }));
+    } catch { online = false; hud(); }
+    finally { refreshing = null; }
+  })();
+  return refreshing;
+}
+
+async function apply(next) {
+  const changed = !st || st.phase !== next.phase || st.qindex !== next.qindex || st.rev !== next.rev;
+  st = next; online = true;
+  watcher?.note(st.rev);
+  if (st.phase === "reveal" && (changed || !results[st.qindex])) loadResult(st.qindex);
+  if (st.phase === "final" && (changed || !finalData)) loadFinal();
+  render();
+}
+
+async function loadResult(qi) {
+  try { results[qi] = await rpc("dmv_result", { p_code: code, p_qindex: qi }); }
+  catch { /* 階段剛好又換了 */ }
+  if (st.phase === "reveal" && st.qindex === qi) render();
+}
+async function loadFinal() {
+  try { finalData = await rpc("dmv_final", { p_code: code }); } catch { /* 同上 */ }
+  if (st.phase === "final") render();
+}
+
+// ── 畫面 ────────────────────────────────────────────────────
+function showSlide(name) {
+  if (!name) { slide.classList.remove("on"); return; }
+  const url = slideUrl(name);
+  if (slide.dataset.name !== name) { slide.dataset.name = name; slide.src = url; }
+  slide.classList.add("on");
+}
+
+function render() {
+  if (!st) return;
+  const q = bank[st.qindex];
+  lobby.hidden = st.phase !== "lobby";
+  finalEl.hidden = st.phase !== "final";
+  badge.hidden = !(st.phase === "open" && prefs.showBadge);
+  panel.hidden = !(st.phase === "reveal" && prefs.showPanel && results[st.qindex]);
+  stage.dataset.side = !panel.hidden && prefs.panelMode === "side" ? "on" : "off";
+
+  if (st.phase === "lobby") { showSlide("cover.jpg"); drawQr(); }
+  else if (st.phase === "open") showSlide(q?.slide_q);
+  else if (st.phase === "reveal") { showSlide(q?.slide_a); if (!panel.hidden) panel.innerHTML = panelHtml(results[st.qindex]); }
+  else { showSlide(null); finalEl.innerHTML = finalHtml(); }
+
+  paintCounts();
+  hud();
+  if (consoleOpen) paintConsoleStatus();
+}
+
+function paintCounts() {
+  if (!st) return;
+  $("#player-count").textContent = st.player_count;
+  badge.innerHTML = `已作答 <b>${st.answered_count}</b><span>／${st.player_count}</span>`;
+}
+
+function joinUrl() {
+  if (prefs.joinUrl.trim()) return prefs.joinUrl.trim();
+  const url = new URL("./", location.href);
+  url.search = isRehearsal ? `?code=${code}` : "";
+  url.hash = "";
+  return url.href;
+}
+
+function drawQr() {
+  const url = joinUrl(), box = $("#qr");
+  $("#join-url").textContent = url.replace(/^https?:\/\//, "");
+  if (box.dataset.url === url) return;
+  box.dataset.url = url;
+  if (!globalThis.qrcode) { box.textContent = "QR 載入失敗"; return; }
+  const qr = globalThis.qrcode(0, "M");
+  qr.addData(url); qr.make();
+  box.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
+}
+
+const MEDALS = ["🥇", "🥈", "🥉"];
+
+function panelHtml(r) {
+  const numeric = r.parts.some((p) => p.kind === "number");
+  if (numeric) {
+    if (!r.closest.length) return `<h3>最接近的人</h3><p class="empty">沒有人作答</p>`;
+    const rows = r.closest.slice(0, 5).map((w, i) => {
+      const guess = r.parts.map((p, pi) => pickText(p, w.picks[pi])).join("／");
+      return `<li><i>${MEDALS[i] || i + 1}</i><span>${esc(w.name)}</span><em>${esc(guess)}</em>
+        <small>${Number(w.err) === 0 ? "完全猜中" : `差 ${Number(w.err)}`}・${secs(w.ms)} 秒</small></li>`;
+    }).join("");
+    return `<h3>最接近的人<span>共 ${r.answered} 人作答</span></h3><ol>${rows}</ol>`;
+  }
+  if (!r.winners.length) return `<h3>答對 <b>0</b> 人<span>共 ${r.answered} 人作答</span></h3><p class="empty">${r.answered ? "全場沒有人答對！" : "沒有人作答"}</p>`;
+  const top = r.winners.slice(0, 3).map((w, i) => `<li><i>${MEDALS[i]}</i><span>${esc(w.name)}</span><small>${secs(w.ms)} 秒</small></li>`).join("");
+  const rest = r.winners.slice(3), max = Number(prefs.maxNames);
+  const hidden = r.win_count - 3 - Math.min(rest.length, max);
+  const names = rest.slice(0, max).map((w) => `<span>${esc(w.name)}</span>`).join("") + (hidden > 0 ? `<span class="more">…還有 ${hidden} 人</span>` : "");
+  return `<h3>答對 <b>${r.win_count}</b> 人<span>共 ${r.answered} 人作答・最快前三名</span></h3><ol>${top}</ol>${names ? `<div class="names">${names}</div>` : ""}`;
+}
+
+function finalHtml() {
+  const head = `<h2>誰才是真正的<b>重度笑欸</b>？</h2>`;
+  if (!finalData) return `${head}<div class="board"><p class="empty">計算中⋯</p></div>`;
+  if (!finalData.top.length) return `${head}<div class="board"><p class="empty">沒有人參加</p></div>`;
+  const rows = finalData.top.slice(0, 10).map((p, i) =>
+    `<div class="row"><i>${MEDALS[i] || i + 1}</i><span>${esc(p.name)}</span><em>答對 ${p.correct} 題${Number(p.correct) ? `・${secs(p.ms)} 秒` : ""}</em></div>`).join("");
+  return `${head}<div class="board">${rows}</div>`;
+}
+
+function stepLabel() {
+  if (!st) return "";
+  if (st.phase === "lobby") return "進場畫面";
+  if (st.phase === "final") return "總排行";
+  return `Q${st.qindex + 1}／${st.question_count} ${st.phase === "open" ? "作答中" : "公布答案"}`;
+}
+
+function hud() {
+  const parts = [isRehearsal ? `排練場 ${code}` : "", stepLabel(), "空白鍵 下一步・← 上一步・F 全螢幕・C 控制台・H 名單"];
+  if (loaded.total && loaded.done + loaded.failed < loaded.total) parts.push(`投影片載入中 ${loaded.done}／${loaded.total}`);
+  else if (loaded.total) parts.push(loaded.failed ? `<span class="warn">投影片有 ${loaded.failed} 張載入失敗</span>` : `投影片 ${loaded.done} 張已載入`);
+  if (!online) parts.push(`<span class="warn">連線中斷，重試中</span>`);
+  $("#hud-text").innerHTML = parts.filter(Boolean).join("　｜　");
+}
+
+// ── 場控動作 ────────────────────────────────────────────────
+async function act(fn, extra) {
+  if (busy || !st || !key) return;
+  busy = true;
+  try {
+    apply(await host(fn, extra ?? { p_from_phase: st.phase, p_from_qindex: st.qindex }));
+    say("");
+  } catch (e) { say(e.message); toast(e.message); }
+  finally { setTimeout(() => { busy = false; }, 450); }   // 擋掉手滑連按
+}
+const next = () => act("dmv_host_advance");
+const back = () => act("dmv_host_back");
+
+function toast(message) {
+  const el = $("#hud-text");
+  el.innerHTML = `<span class="warn">${esc(message)}</span>`;
+  document.body.classList.remove("idle");
+  setTimeout(hud, 4000);
+}
+
+async function toggleFullscreen() {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else await document.documentElement.requestFullscreen();
+  } catch { toast("這個瀏覽器不能用按鍵進全螢幕"); }
+}
+if (!document.documentElement.requestFullscreen) $("#btn-full").hidden = true;
+$("#btn-full").addEventListener("click", toggleFullscreen);
+$("#btn-console").addEventListener("click", () => toggleConsole());
+
+const typing = (el) => ["INPUT", "TEXTAREA", "SELECT"].includes(el?.tagName) || el?.isContentEditable;
+
+addEventListener("keydown", (e) => {
+  if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
+  if (!$("#gate").hidden) return;
+  if (e.key === "Escape" && consoleOpen) return void toggleConsole(false);
+  if (typing(e.target)) return;
+  const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  if (k === "c") { e.preventDefault(); if (!e.repeat) toggleConsole(); return; }
+  if (consoleOpen) return;                                   // 開著控制台時不走場控快捷鍵
+  if (k === "ArrowUp" || k === "ArrowDown") {                // 可長按
+    e.preventDefault();
+    return setPref("offset", Math.max(-80, Math.min(80, prefs.offset + (k === "ArrowUp" ? -1 : 1))));
+  }
+  const map = { " ": next, ArrowRight: next, PageDown: next, ArrowLeft: back, PageUp: back, f: toggleFullscreen,
+    h: () => setPref("showPanel", !prefs.showPanel), Home: () => setPref("offset", 0) };
+  if (!map[k]) return;
+  e.preventDefault();
+  if (!e.repeat) map[k]();
+});
+
+// 滑鼠停 3 秒就把游標和角落的小字藏起來
+let idleTimer = null;
+function wake() {
+  document.body.classList.remove("idle");
+  clearTimeout(idleTimer);
+  idleTimer = setTimeout(() => { if (!consoleOpen) document.body.classList.add("idle"); }, 3000);
+}
+addEventListener("mousemove", wake);
+wake();
+
+// ── 偏好設定 ────────────────────────────────────────────────
+function applyPrefs() {
+  stage.style.setProperty("--offset", prefs.offset);
+  stage.style.setProperty("--qr", prefs.qr);
+  stage.style.setProperty("--panel", prefs.panel);
+  stage.style.setProperty("--panel-w", prefs.panelW);
+  stage.style.setProperty("--panel-alpha", prefs.alpha);
+  stage.style.setProperty("--badge", prefs.badge);
+  panel.dataset.pos = prefs.panelPos;
+  panel.dataset.mode = prefs.panelMode;
+}
+function setPref(name, value) {
+  prefs[name] = value;
+  store.set(PREF_STORE, prefs);
+  applyPrefs();
+  if (name === "joinUrl") $("#qr").dataset.url = "";
+  render();
+  if (consoleOpen) syncPrefInputs();
+}
+
+// ── 控制台 ──────────────────────────────────────────────────
+const cons = $("#console");
+const say = (message) => { const el = $("#c-msg"); if (el) el.textContent = message; };
+
+function toggleConsole(open = !consoleOpen) {
+  consoleOpen = open;
+  cons.hidden = !open;
+  if (open) { buildConsole(); document.body.classList.remove("idle"); }
+  else wake();
+}
+
+const slider = (name, label, min, max, step) =>
+  `<label class="row"><span>${label}</span><input type="range" data-pref="${name}" min="${min}" max="${max}" step="${step}" /><output data-out="${name}"></output></label>`;
+
+function buildConsole() {
+  cons.innerHTML = `
+    <h2>控制台 <button id="c-close">關閉（C）</button></h2>
+    <p class="status" id="c-status"></p>
+    <p class="msg" id="c-msg" role="status"></p>
+
+    <div class="row">
+      <button id="c-back">← 上一步</button>
+      <button id="c-next" class="primary">下一步（空白鍵）</button>
+    </div>
+    <div class="row">
+      <select id="c-jump-q">${bank.map((q, i) => `<option value="${i}">${esc(splitTitle(q.title).no || `Q${i + 1}`)}　${esc(splitTitle(q.title).text.slice(0, 16))}</option>`).join("")}</select>
+      <button id="c-jump-open">跳到題目</button>
+      <button id="c-jump-reveal">跳到答案</button>
+    </div>
+    <div class="row">
+      <button id="c-lobby">回進場畫面</button>
+      <button id="c-final">跳到總排行</button>
+    </div>
+    <p>上一步、跳題都不會刪掉任何人的作答。</p>
+
+    <h3>畫面</h3>
+    ${slider("offset", "上下位置", -80, 80, 1)}
+    ${slider("qr", "QR 大小", 16, 40, 1)}
+    ${slider("badge", "作答人數大小", 1, 3.5, 0.1)}
+    <div class="row">
+      <span>名單擺法</span>
+      <select data-pref="panelMode"><option value="side">放右側（投影片縮小讓位）</option><option value="over">疊在投影片上</option></select>
+    </div>
+    ${slider("panel", "名單字體", 0.9, 2.6, 0.05)}
+    ${slider("panelW", "名單寬度", 14, 40, 1)}
+    ${slider("maxNames", "名單最多幾人", 0, 80, 1)}
+    ${slider("alpha", "疊上去的底色", 0.4, 1, 0.02)}
+    <div class="row">
+      <span>疊上去的位置</span>
+      <select data-pref="panelPos"><option value="tr">右上</option><option value="br">右下</option><option value="tl">左上</option><option value="bl">左下</option></select>
+      <label><input type="checkbox" data-pref="showPanel" /> 顯示名單（H）</label>
+      <label><input type="checkbox" data-pref="showBadge" /> 顯示作答人數</label>
+    </div>
+    <div class="row"><button id="c-defaults">畫面設定全部回預設</button></div>
+    <p><kbd>↑</kbd><kbd>↓</kbd> 也能調上下位置，<kbd>Home</kbd> 歸位。設定會記在這台電腦。</p>
+
+    <h3>觀眾連結（QR Code 的內容）</h3>
+    <p id="c-url" style="word-break:break-all;color:#fff"></p>
+    <div class="row"><button id="c-copy">複製連結</button></div>
+    <label class="row"><span>改用別的網址</span></label>
+    <input type="text" data-pref="joinUrl" placeholder="留空＝用這個網站的觀眾頁" />
+
+    <h3>觀眾名單 <span id="c-pcount"></span></h3>
+    <div class="row"><button id="c-players-load">重新整理名單</button></div>
+    <ul class="players" id="c-players"></ul>
+
+    <h3>改題目</h3>
+    <p>只會改手機上的文字與選項；大螢幕的圖是簡報截圖，要改圖請改簡報後重新匯出。</p>
+    <div class="row"><select id="c-edit-q">${bank.map((q, i) => `<option value="${i}">${esc(q.title.slice(0, 24))}</option>`).join("")}</select></div>
+    <div id="c-editor"></div>
+
+    <h3>重置</h3>
+    <div class="row">
+      <button id="c-reset-keep" class="danger">清掉作答，觀眾留著</button>
+      <button id="c-reset-all" class="danger">全部清空重來</button>
+    </div>
+    <div class="row"><button id="c-logout">登出這台電腦的控台</button></div>`;
+  syncPrefInputs();
+  paintConsoleStatus();
+  $("#c-url").textContent = joinUrl();
+  paintEditor(0);
+  loadPlayers();
+}
+
+function paintConsoleStatus() {
+  const el = $("#c-status");
+  if (!el || !st) return;
+  el.textContent = `${isRehearsal ? `【排練場 ${code}】` : ""}現在：${stepLabel()}　｜　進場 ${st.player_count} 人${st.phase === "open" ? `・已作答 ${st.answered_count}` : ""}`;
+  if (st.phase === "open" || st.phase === "reveal") $("#c-jump-q").value = String(st.qindex);
+}
+
+function syncPrefInputs() {
+  for (const input of $$("[data-pref]", cons)) {
+    const v = prefs[input.dataset.pref];
+    if (input.type === "checkbox") input.checked = !!v; else if (document.activeElement !== input) input.value = v;
+  }
+  for (const out of $$("[data-out]", cons)) out.textContent = prefs[out.dataset.out];
+}
+
+cons.addEventListener("input", (e) => {
+  const input = e.target.closest("[data-pref]");
+  if (!input) return;
+  const name = input.dataset.pref;
+  setPref(name, input.type === "checkbox" ? input.checked : input.type === "range" ? Number(input.value) : input.value);
+  if (name === "joinUrl") $("#c-url").textContent = joinUrl();
+});
+
+cons.addEventListener("change", (e) => {
+  if (e.target.id === "c-edit-q") paintEditor(Number(e.target.value));
+});
+
+cons.addEventListener("click", async (e) => {
+  const id = e.target.closest("button")?.id;
+  if (!id) return;
+  const qi = Number($("#c-jump-q").value);
+  if (id === "c-close") toggleConsole(false);
+  else if (id === "c-next") next();
+  else if (id === "c-back") back();
+  else if (id === "c-jump-open") act("dmv_host_goto", { p_phase: "open", p_qindex: qi });
+  else if (id === "c-jump-reveal") act("dmv_host_goto", { p_phase: "reveal", p_qindex: qi });
+  else if (id === "c-lobby") act("dmv_host_goto", { p_phase: "lobby", p_qindex: 0 });
+  else if (id === "c-final") act("dmv_host_goto", { p_phase: "final", p_qindex: Math.max(0, bank.length - 1) });
+  else if (id === "c-defaults") { prefs = { ...DEFAULTS, joinUrl: prefs.joinUrl }; setPref("offset", 0); }
+  else if (id === "c-copy") { try { await navigator.clipboard.writeText(joinUrl()); say("已複製"); } catch { say("複製失敗，請手動選取上面的網址"); } }
+  else if (id === "c-players-load") loadPlayers();
+  else if (id === "c-save-q") saveQuestion();
+  else if (id === "c-reset-keep" || id === "c-reset-all") {
+    const all = id === "c-reset-all";
+    if (!confirm(all ? "確定把觀眾名單和所有作答全部清空？觀眾要重新輸入名字。" : "確定清掉所有作答、回到進場畫面？（觀眾不用重新進場）")) return;
+    results = {}; finalData = null;
+    await act("dmv_host_reset", { p_keep_players: !all });
+    loadPlayers();
+  } else if (id === "c-logout") {
+    if (!confirm("登出後要重新輸入控台密碼，確定？")) return;
+    store.del(KEY_STORE); location.reload();
+  } else if (e.target.dataset.remove) {
+    if (!confirm(`把「${e.target.dataset.name}」請出場？他的作答也會清掉。`)) return;
+    try { paintPlayers(await host("dmv_host_remove_player", { p_player: e.target.dataset.remove })); results = {}; refresh(); }
+    catch (ex) { say(ex.message); }
+  }
+});
+
+async function loadPlayers() {
+  try { paintPlayers(await host("dmv_host_players")); } catch (e) { say(e.message); }
+}
+function paintPlayers(list) {
+  const ul = $("#c-players");
+  if (!ul) return;
+  $("#c-pcount").textContent = `（${list.length} 人）`;
+  ul.innerHTML = list.map((p) => `<li><span>${esc(p.name)}</span><button data-remove="${p.id}" data-name="${esc(p.name)}">請出場</button></li>`).join("") || `<li>還沒有人進場</li>`;
+}
+
+// 題目編輯：選項一行一個，正確答案那一行前面加 *
+function paintEditor(qi) {
+  const q = bank[qi], box = $("#c-editor");
+  if (!q || !box) return;
+  box.dataset.q = qi;
+  box.innerHTML = `<label>題目<input type="text" id="e-title" value="${esc(q.title)}" /></label>` + q.parts.map((p, pi) => {
+    const body = p.kind === "number"
+      ? `<label class="row"><span>正確答案</span><input type="number" data-e-answer="${pi}" value="${Number(q.answers[pi])}" /></label>`
+      : `<textarea data-e-options="${pi}" spellcheck="false">${esc(p.options.map((o, oi) =>
+          ((p.kind === "multi" ? q.answers[pi].includes(oi) : q.answers[pi] === oi) ? "*" : "") + o).join("\n"))}</textarea>`;
+    return `<fieldset><legend>第 ${pi + 1} 格（${{ choice: "單選", multi: "多選", number: "填數字" }[p.kind]}）</legend>
+      <label>小標<input type="text" data-e-label="${pi}" value="${esc(p.label)}" /></label>${body}</fieldset>`;
+  }).join("") + `<p>選項一行一個；正確答案那一行最前面加 <kbd>*</kbd>。${q.parts.some((p) => p.kind === "multi") ? "多選題有幾行加 * 就是要選幾個。" : ""}</p>
+    <div class="row"><button id="c-save-q" class="primary">儲存這一題</button></div>`;
+}
+
+async function saveQuestion() {
+  const box = $("#c-editor"), qi = Number(box.dataset.q), q = bank[qi];
+  try {
+    const answers = [];
+    const parts = q.parts.map((p, pi) => {
+      const part = { ...p, label: $(`[data-e-label="${pi}"]`, box).value.trim() || p.label };
+      if (p.kind === "number") {
+        const n = Number($(`[data-e-answer="${pi}"]`, box).value);
+        if (!Number.isFinite(n) || n < 0) throw new Error(`第 ${pi + 1} 格的答案要是數字`);
+        answers.push(n);
+        return part;
+      }
+      const lines = $(`[data-e-options="${pi}"]`, box).value.split("\n").map((l) => l.trim()).filter(Boolean);
+      const right = lines.map((l, i) => (l.startsWith("*") ? i : -1)).filter((i) => i >= 0);
+      part.options = lines.map((l) => l.replace(/^\*+\s*/, ""));
+      if (part.options.length < 2) throw new Error(`第 ${pi + 1} 格至少要有兩個選項`);
+      if (new Set(part.options).size !== part.options.length) throw new Error(`第 ${pi + 1} 格有重複的選項`);
+      if (p.kind === "choice") {
+        if (right.length !== 1) throw new Error(`第 ${pi + 1} 格要剛好一行加 *（現在 ${right.length} 行）`);
+        answers.push(right[0]);
+      } else {
+        if (right.length < 1 || right.length >= part.options.length) throw new Error(`第 ${pi + 1} 格請在正確的幾行前面加 *`);
+        part.pick = right.length;
+        answers.push(right);
+      }
+      return part;
+    });
+    bank = await host("dmv_host_save_question", { p_idx: qi, p_title: $("#e-title", box).value, p_parts: parts, p_answers: answers });
+    delete results[qi];
+    paintEditor(qi);
+    say(`Q${qi + 1} 已儲存`);
+    refresh();
+  } catch (e) { say(e.message); }
+}
+
+boot();
