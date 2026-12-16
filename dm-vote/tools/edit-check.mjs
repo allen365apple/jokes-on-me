@@ -1,6 +1,6 @@
-// 最後更新：2026-12-17 03:38（台北）
+// 最後更新：2026-12-17 03:41（台北）
 // 誰幫忙的：OpenBot／Claude
-// 修改摘要：修改題目頁實測加上題目投影片、Q10／Q11 脈絡、Q12 發明模式的檢查
+// 修改摘要：Q12 檢查改成只有發明欄位（不列叫過的暱稱與例子）
 //
 // 用法：先 npm start，再 node tools/edit-check.mjs [截圖資料夾]
 // 會寫入正式的 dmv_suggestions（用四位成員的名字），跑完用網站自己的「清空＝撤回」把這些筆數刪掉。
@@ -101,9 +101,8 @@ async function run(cfg) {
   assert.equal(await page.locator("#q12 .e-group").count(), 1, "Q13 三格合成一組");
   assert.equal(await page.locator("#q12 .e-right li").count(), 3);
   assert.equal(await page.locator("#q12 .e-w").count(), 5);
-  assert.ok((await page.locator("#q11 .e-note").textContent()).includes("沒叫過"), "Q12 有說明");
-  assert.equal(await page.locator("#q11 .e-called li").count(), 5, "Q12 列出芭樂真的叫過的 5 個");
-  assert.equal(await page.locator("#q11 .e-right li").count(), 3, "Q12 例子 3 個");
+  assert.ok((await page.locator("#q11 h3").textContent()).includes("沒叫過"), "Q12 有發明說明");
+  assert.equal(await page.locator("#q11 .e-right, #q11 .e-called, #q11 .e-note").count(), 0, "Q12 不再列叫過的暱稱與正確答案");
   assert.equal(await page.locator("#q11 input[data-k]").count(), 5, "Q12 有 5 格可發明");
   for (const q of ["#q9", "#q10"]) assert.ok((await page.locator(`${q} .e-note`).textContent()).startsWith("脈絡"), `${q} 要有脈絡`);
   // 每題都有題目投影片，而且真的載得出來
