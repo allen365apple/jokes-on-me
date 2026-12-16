@@ -1,0 +1,704 @@
+<!DOCTYPE html>
+<!--
+  最後更新：2026-12-16 23:44 台北時間
+  誰幫忙的：OpenBot／Claude
+  修改摘要：翻牌時不再顯示「喊幾」的大字（控制台的開關一併拿掉），牌中間的花色縮小
+-->
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>看我心臟病｜看我笑話工作室</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=LXGW+WenKai+TC:wght@400;700&family=Noto+Sans+TC:wght@400;900&family=Noto+Serif+TC:wght@900&display=swap" rel="stylesheet">
+<style>
+:root { --face: 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', sans-serif; --fw: 900; }
+html, body { margin: 0; }
+html { background: #000; scrollbar-color: #2e2e2e #000; }
+::-webkit-scrollbar { width: 10px; background: #000; }
+::-webkit-scrollbar-track { background: #000; }
+::-webkit-scrollbar-thumb { background: #2e2e2e; border-radius: 5px; }
+::-webkit-scrollbar-thumb:hover { background: #444; }
+body {
+  background: #000;
+  color: #f9f5ea;
+  font-family: var(--face);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+#top-pad { height: 45vh; flex: 0 0 auto; }
+#bottom-pad { height: 100vh; flex: 0 0 auto; }
+
+/* 紅燈／綠燈：背景維持全黑，只有畫面四周往內透出一圈光（#light 是常亮的底光，#flash 是跟著心跳脹一下的亮光） */
+#light {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .12s linear;
+}
+body.s-red #light { box-shadow: inset 0 0 16vmin 3vmin rgba(255, 28, 28, .6); opacity: 1; }
+body.s-green #light { box-shadow: inset 0 0 16vmin 3vmin rgba(40, 225, 115, .6); opacity: 1; }
+#flash {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+body.s-red #flash { box-shadow: inset 0 0 26vmin 7vmin rgba(255, 36, 36, .85); }
+body.s-green #flash { box-shadow: inset 0 0 26vmin 7vmin rgba(70, 255, 150, .85); }
+#intro, #drawview, #controls { position: relative; z-index: 1; }
+
+#intro {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3.5vw;
+  min-height: 62vh;
+}
+#intro h1 {
+  font-size: min(11.5vw, 18vh);
+  font-weight: var(--fw);
+  letter-spacing: .08em;
+  margin: 0;
+  white-space: nowrap;
+}
+.deco { display: flex; flex-direction: column; gap: 2.5vh; }
+.deco svg { height: 15vh; display: block; }
+.deco .a { transform: rotate(-10deg) translateX(-6px); }
+.deco .b { transform: rotate(7deg) translateX(8px); }
+.deco .c { transform: rotate(9deg) translateX(6px); }
+.deco .d { transform: rotate(-7deg) translateX(-8px); }
+
+#drawview {
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  min-height: 62vh;
+  justify-content: center;
+}
+#reading {
+  font-size: min(8vh, 9vw);
+  font-weight: var(--fw);
+  letter-spacing: .08em;
+  margin-bottom: 1.5vh;
+  white-space: nowrap;
+  /* 高度固定：紅燈、綠燈時字變大，下面的牌也不會跳動 */
+  height: min(16.5vh, 18vw);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+body.s-red #reading, body.s-green #reading { font-size: min(11vh, 12vw); }
+body.s-red #reading { color: #ff4a4a; text-shadow: 0 0 4vh rgba(255, 40, 40, .55); }
+body.s-green #reading { color: #4dff9a; text-shadow: 0 0 4vh rgba(60, 255, 140, .5); }
+/* 牌本身也微微發光 */
+body.s-red #cardbox svg { filter: drop-shadow(0 0 3vh rgba(255, 40, 40, .6)); }
+body.s-green #cardbox svg { filter: drop-shadow(0 0 3vh rgba(60, 255, 140, .55)); }
+#cardbox svg { height: min(52vh, 62vw); display: block; }
+.pop { animation: pop .28s ease; }
+@keyframes pop {
+  from { transform: scale(.82) rotate(-3deg); opacity: 0; }
+  to   { transform: scale(1) rotate(0deg);  opacity: 1; }
+}
+
+#controls { text-align: center; margin-top: 3.5vh; }
+#round-info { font-size: 14px; opacity: .45; letter-spacing: 1px; margin-bottom: 10px; min-height: 17px; }
+#btn-row { display: flex; gap: 12px; justify-content: center; align-items: center; flex-wrap: wrap; }
+#back {
+  font-family: inherit;
+  font-size: 15px;
+  letter-spacing: 2px;
+  padding: 8px 18px;
+  border-radius: 10px;
+  border: 1.5px solid rgba(249,245,234,.25);
+  background: transparent;
+  color: rgba(249,245,234,.7);
+  cursor: pointer;
+}
+#back:hover { border-color: rgba(249,245,234,.5); color: #f9f5ea; }
+#back:active { transform: scale(.95); }
+#flip, #enter {
+  font-family: inherit;
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: 4px;
+  padding: 7px 30px 8px 34px;
+  border-radius: 10px;
+  border: 1.5px solid rgba(249,245,234,.4);
+  background: #111;
+  color: #f9f5ea;
+  cursor: pointer;
+}
+#flip:hover, #enter:hover { background: #1d1d1d; }
+#flip:active, #enter:active { transform: scale(.95); }
+#flip:disabled, #enter:disabled, #back:disabled { opacity: .3; cursor: default; }
+#hint { margin-top: 9px; font-size: 13px; opacity: .4; letter-spacing: 1px; line-height: 1.9; padding: 0 12px; }
+#fs, #console-link {
+  cursor: pointer;
+  text-decoration: underline dotted;
+  text-underline-offset: 4px;
+}
+#fs:hover, #console-link:hover { color: #f9f5ea; opacity: 1; }
+#home-link {
+  color: inherit;
+  text-decoration: underline dotted;
+  text-underline-offset: 4px;
+}
+#home-link:hover { color: #f9f5ea; }
+
+@media (max-width: 600px) {
+  #intro { gap: 3vw; }
+  .deco svg { height: 9vh; }
+  .deco { gap: 1.8vh; }
+  #panel { bottom: 12px; }
+}
+
+#panel {
+  display: none;
+  position: fixed;
+  left: 50%; bottom: 56px;
+  transform: translateX(-50%);
+  width: 340px;
+  max-width: calc(100vw - 24px);
+  max-height: calc(100vh - 24px);
+  overflow-y: auto;
+  box-sizing: border-box;
+  background: #161616;
+  border: 1px solid #3a3a3a;
+  border-radius: 12px;
+  padding: 18px 22px 16px;
+  z-index: 10;
+  font-size: 15px;
+}
+#panel-title { font-size: 17px; font-weight: 700; letter-spacing: 2px; margin-bottom: 4px; }
+.psec { font-size: 13px; letter-spacing: 2px; color: rgba(249,245,234,.5); margin: 14px 0 8px; }
+.btn-group { display: flex; gap: 8px; }
+.btn-group button {
+  flex: 1;
+  font-size: 15px;
+  padding: 7px 0;
+  border-radius: 8px;
+  border: 1px solid rgba(249,245,234,.3);
+  background: #222;
+  color: #f9f5ea;
+  cursor: pointer;
+}
+.btn-group button.on { background: #f9f5ea; color: #111; border-color: #f9f5ea; }
+#test-btns button { font-family: inherit; }
+.prow { display: flex; align-items: center; gap: 10px; margin: 12px 0; }
+.gname { width: 42px; flex: 0 0 auto; }
+.prow input[type=range] { flex: 1; accent-color: #c0392b; }
+.gpct { width: 78px; text-align: right; flex: 0 0 auto; color: #f3b8b0; white-space: nowrap; }
+#panel-btns { display: flex; justify-content: flex-end; gap: 10px; margin-top: 14px; }
+#panel-btns button {
+  font-family: inherit;
+  font-size: 14px;
+  padding: 4px 14px;
+  border-radius: 8px;
+  border: 1px solid rgba(249,245,234,.35);
+  background: #222;
+  color: #f9f5ea;
+  cursor: pointer;
+}
+#panel-note { font-size: 12px; opacity: .45; margin-top: 10px; line-height: 1.6; }
+</style>
+</head>
+<body>
+<div id="light"></div>
+<div id="flash"></div>
+<div id="top-pad"></div>
+
+<div id="intro">
+  <div class="deco" id="deco-left"></div>
+  <h1>看我心臟病</h1>
+  <div class="deco" id="deco-right"></div>
+</div>
+
+<div id="drawview">
+  <div id="reading"></div>
+  <div id="cardbox"></div>
+</div>
+
+<div id="controls">
+  <div id="round-info"></div>
+  <div id="btn-row">
+    <button id="flip">翻牌</button>
+    <button id="enter">中了！鎖定</button>
+    <button id="back">退回一步</button>
+  </div>
+  <div id="hint">空白鍵翻牌 ・ Enter 中了鎖定 → 任務完成 → 下一輪 ・ Backspace 退回一步<span id="fs-wrap"> ・ <span id="fs">點我進入全螢幕</span>（F 鍵）</span> ・ <span id="console-link">控制台</span> ・ <a href="index.html" id="home-link">看我笑話工具箱</a></div>
+</div>
+
+<div id="bottom-pad"></div>
+
+<div id="panel">
+  <div id="panel-title">控制台</div>
+  <div class="psec">字體</div>
+  <div class="btn-group" id="font-btns">
+    <button data-f="hei" style="font-family:'Noto Sans TC','PingFang TC',sans-serif;font-weight:900">粗黑體</button>
+    <button data-f="kai" style="font-family:'LXGW WenKai TC','Kaiti TC','BiauKai',serif">楷書</button>
+    <button data-f="ming" style="font-family:'Noto Serif TC','Songti TC',serif">明體</button>
+  </div>
+  <div class="psec">音效</div>
+  <div class="prow"><span class="gname">音量</span><input type="range" id="vol" min="0" max="100" step="5"><span class="gpct" id="vol-val"></span></div>
+  <div class="prow"><span class="gname">心跳</span><input type="range" id="bpm" min="60" max="160" step="5"><span class="gpct" id="bpm-val"></span></div>
+  <div class="btn-group" id="test-btns">
+    <button id="test-heart">試聽心跳</button>
+    <button id="test-win">試聽成功</button>
+  </div>
+  <div id="panel-btns">
+    <button id="panel-reset">恢復預設</button>
+    <button id="panel-close">關閉</button>
+  </div>
+  <div id="panel-note">每一輪是一副洗好的 52 張牌（每個數字 4 張），翻完或進下一輪才換新的一副。畫面上只有撲克牌，不顯示喊到的數字；網頁會自己從 1 數到 13 再回到 1（A＝1、J＝11、Q＝12、K＝13），對上時下方小字會提醒，但要按 Enter 才會亮紅燈（畫面四周透紅光，背景仍是黑的）。「心跳」是每分鐘跳幾下。所有設定都會自動記住。面板開啟時空白鍵、Enter、Backspace 暫停作用。</div>
+</div>
+
+<script>
+/* ===== 設定（控制台可調，自動記住） ===== */
+const FONTS = {
+  hei:  { stack: 'Noto Sans TC, PingFang TC, Microsoft JhengHei, sans-serif', weight: 900 },
+  kai:  { stack: 'LXGW WenKai TC, Kaiti TC, BiauKai, DFKai-SB, KaiTi, serif', weight: 700 },
+  ming: { stack: 'Noto Serif TC, Songti TC, PMingLiU, serif', weight: 900 }
+};
+const DEFAULTS = { font: 'hei', vol: 80, bpm: 110 };
+function loadNum(key, min, max, dflt) {
+  let v = NaN;
+  try { v = parseInt(localStorage.getItem(key), 10); } catch (e) {}
+  return (v >= min && v <= max) ? v : dflt;
+}
+function save(key, val) { try { localStorage.setItem(key, val); } catch (e) {} }
+let fontKey = DEFAULTS.font;
+try { fontKey = localStorage.getItem('heart-font') || DEFAULTS.font; } catch (e) {}
+if (!FONTS[fontKey]) fontKey = DEFAULTS.font;
+let vol = loadNum('heart-vol', 0, 100, DEFAULTS.vol);
+let bpm = loadNum('heart-bpm', 60, 160, DEFAULTS.bpm);
+
+/* ===== 撲克牌資料 ===== */
+const IV = '#f9f5ea', RED = '#c0392b', BLK = '#1b1b1f', NB = '#1a3a6b';
+const RANKS = ['A','2','3','4','5','6','7','8','9','10','J','Q','K'];   /* 第 1～13 */
+const SUITS = [
+  { id: 's', name: '黑桃', col: BLK },
+  { id: 'h', name: '紅心', col: RED },
+  { id: 'd', name: '方塊', col: RED },
+  { id: 'c', name: '梅花', col: BLK }
+];
+/* 花色圖形：畫在 100x100 的格子裡，不靠字型（避免有些裝置把 ♥ 顯示成彩色表情符號） */
+const SUIT_SHAPE = {
+  s: '<path d="M50 4 C80 30 96 46 96 63 C96 77 85 86 73 86 C65 86 58 82 54 76 C55 86 59 93 66 98 L34 98 C41 93 45 86 46 76 C42 82 35 86 27 86 C15 86 4 77 4 63 C4 46 20 30 50 4 Z"/>',
+  h: '<path d="M50 94 C20 68 4 49 4 31 C4 16 15 6 28 6 C38 6 46 11 50 20 C54 11 62 6 72 6 C85 6 96 16 96 31 C96 49 80 68 50 94 Z"/>',
+  d: '<path d="M50 2 C58 20 72 37 88 50 C72 63 58 80 50 98 C42 80 28 63 12 50 C28 37 42 20 50 2 Z"/>',
+  c: '<circle cx="50" cy="27" r="22"/><circle cx="26" cy="61" r="22"/><circle cx="74" cy="61" r="22"/><circle cx="50" cy="52" r="13"/><path d="M46 60 C46 80 41 92 33 98 L67 98 C59 92 54 80 54 60 Z"/>'
+};
+function suitIcon(suit, x, y, size, rot) {
+  const s = size / 100;
+  return `<g transform="translate(${x},${y})${rot ? ' rotate(180)' : ''} scale(${s}) translate(-50,-50)" fill="${suit.col}">${SUIT_SHAPE[suit.id]}</g>`;
+}
+function newDeck() {
+  const deck = [];
+  SUITS.forEach(suit => RANKS.forEach((r, i) => deck.push({ suit, rank: r, n: i + 1 })));
+  /* 洗牌（Fisher–Yates） */
+  for (let i = deck.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [deck[i], deck[j]] = [deck[j], deck[i]];
+  }
+  return deck;
+}
+
+/* ===== 把一張牌畫成 SVG（座標系 64x90）：角落小字＋中間大數字與大花色，後排也看得清楚 ===== */
+function svgWrap(inner) {
+  return `<svg viewBox="0 0 64 90" xmlns="http://www.w3.org/2000/svg" font-family="${FONTS[fontKey].stack}" font-weight="${FONTS[fontKey].weight}">${inner}</svg>`;
+}
+function cardSVG(c) {
+  const col = c.suit.col;
+  const ten = c.rank === '10';
+  const corner = `<text x="9" y="14" font-size="${ten ? 9.5 : 11}" text-anchor="middle" fill="${col}"${ten ? ' textLength="11" lengthAdjust="spacingAndGlyphs"' : ''}>${c.rank}</text>` +
+    suitIcon(c.suit, 9, 21.5, 8);
+  const big = `<text x="32" y="42" font-size="${ten ? 30 : 34}" text-anchor="middle" fill="${col}"${ten ? ' textLength="34" lengthAdjust="spacingAndGlyphs"' : ''}>${c.rank}</text>`;
+  return svgWrap(
+    `<rect x="0.5" y="0.5" width="63" height="89" rx="6" fill="${IV}" stroke="#c8bfa8"/>` +
+    corner + `<g transform="rotate(180 32 45)">${corner}</g>` +
+    big + suitIcon(c.suit, 32, 61.5, 22));
+}
+function backSVG() {
+  let lines = '';
+  for (let i = -90; i <= 64; i += 8) {
+    lines += `<line x1="${i}" y1="0" x2="${i + 90}" y2="90" stroke="${IV}" stroke-opacity=".28" stroke-width="1.1"/>` +
+             `<line x1="${i + 90}" y1="0" x2="${i}" y2="90" stroke="${IV}" stroke-opacity=".28" stroke-width="1.1"/>`;
+  }
+  return svgWrap(
+    `<defs><clipPath id="back-clip"><rect x="6" y="6" width="52" height="78" rx="3"/></clipPath></defs>` +
+    `<rect x="0.5" y="0.5" width="63" height="89" rx="6" fill="${IV}" stroke="#c8bfa8"/>` +
+    `<rect x="6" y="6" width="52" height="78" rx="3" fill="${NB}"/>` +
+    `<g clip-path="url(#back-clip)">${lines}</g>` +
+    `<circle cx="32" cy="45" r="13" fill="${NB}" stroke="${IV}" stroke-opacity=".6" stroke-width="1.2"/>` +
+    `<g fill-opacity=".92">${suitIcon({ id: 'h', col: IV }, 32, 45.5, 14)}</g>`);
+}
+
+/* ===== 開場裝飾牌 ===== */
+function renderDeco() {
+  const pick = (s, n) => ({ suit: SUITS[s], rank: RANKS[n - 1], n });
+  document.getElementById('deco-left').innerHTML =
+    `<span class="a">${cardSVG(pick(0, 1))}</span><span class="b">${cardSVG(pick(1, 12))}</span>`;
+  document.getElementById('deco-right').innerHTML =
+    `<span class="c">${cardSVG(pick(3, 11))}</span><span class="d">${cardSVG(pick(2, 13))}</span>`;
+}
+
+/* ===== 音效（全部用程式合成，不用另外放音檔，斷網也有聲音） ===== */
+let actx = null, master = null;
+function audio() {
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return null;
+  try {
+    if (!actx) {
+      actx = new AC();
+      master = actx.createGain();
+      master.gain.value = vol / 100;
+      master.connect(actx.destination);
+    }
+    if (actx.state === 'suspended') actx.resume();
+  } catch (e) { return null; }
+  return actx;
+}
+/* 一下「咚」：低頻往下滑的正弦波＋一點泛音，小喇叭也聽得到 */
+function thump(t, strong) {
+  const a = actx;
+  const peak = strong ? 1 : 0.62;
+  const f0 = strong ? 118 : 138;
+  const o = a.createOscillator(), g = a.createGain();
+  o.type = 'sine';
+  o.frequency.setValueAtTime(f0, t);
+  o.frequency.exponentialRampToValueAtTime(42, t + 0.13);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(peak, t + 0.012);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.26);
+  o.connect(g); g.connect(master);
+  o.start(t); o.stop(t + 0.3);
+  const o2 = a.createOscillator(), g2 = a.createGain();
+  o2.type = 'triangle';
+  o2.frequency.setValueAtTime(f0 * 2.1, t);
+  o2.frequency.exponentialRampToValueAtTime(84, t + 0.09);
+  g2.gain.setValueAtTime(0.0001, t);
+  g2.gain.exponentialRampToValueAtTime(peak * 0.32, t + 0.008);
+  g2.gain.exponentialRampToValueAtTime(0.0001, t + 0.14);
+  o2.connect(g2); g2.connect(master);
+  o2.start(t); o2.stop(t + 0.18);
+}
+/* 心跳：每一下是「咚、咚」兩聲，持續到 stopHeartbeat()。聲音排程和畫面閃動用同一組時間 */
+let hbTimer = null, hbNext = 0, hbVisualTimers = [];
+function beatPeriod() { return 60 / bpm; }
+function startHeartbeat() {
+  stopHeartbeat();
+  const a = audio();
+  const now = () => (a ? a.currentTime : performance.now() / 1000);
+  hbNext = now() + 0.03;
+  const tick = () => {
+    while (hbNext < now() + 0.25) {
+      const p = beatPeriod();
+      const gap = Math.min(0.24, p * 0.34);
+      if (a) { thump(hbNext, true); thump(hbNext + gap, false); }
+      const delay = Math.max(0, (hbNext - now()) * 1000);
+      hbVisualTimers.push(setTimeout(() => pulse(p), delay));
+      hbNext += p;
+    }
+    if (hbVisualTimers.length > 40) hbVisualTimers = hbVisualTimers.slice(-20);
+  };
+  tick();
+  hbTimer = setInterval(tick, 50);
+}
+function stopHeartbeat() {
+  if (hbTimer) { clearInterval(hbTimer); hbTimer = null; }
+  hbVisualTimers.forEach(clearTimeout);
+  hbVisualTimers = [];
+}
+/* 成功音效：短短一串往上的音＋收尾和弦，約 1.3 秒 */
+function playWin() {
+  const a = audio();
+  if (!a) return;
+  const t0 = a.currentTime + 0.02;
+  const note = (freq, t, dur, type, peak) => {
+    const o = a.createOscillator(), g = a.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(freq, t);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(peak, t + 0.015);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(master);
+    o.start(t); o.stop(t + dur + 0.05);
+  };
+  [523.25, 659.25, 783.99].forEach((f, i) => {
+    note(f, t0 + i * 0.11, 0.22, 'triangle', 0.5);
+    note(f, t0 + i * 0.11, 0.18, 'square', 0.1);
+  });
+  [523.25, 659.25, 783.99, 1046.5].forEach(f => {
+    note(f, t0 + 0.36, 0.95, 'triangle', 0.34);
+    note(f, t0 + 0.36, 0.5, 'square', 0.06);
+  });
+}
+
+/* ===== 畫面元件 ===== */
+const intro = document.getElementById('intro');
+const drawview = document.getElementById('drawview');
+const cardbox = document.getElementById('cardbox');
+const reading = document.getElementById('reading');
+const flash = document.getElementById('flash');
+const flipBtn = document.getElementById('flip');
+const enterBtn = document.getElementById('enter');
+const backBtn = document.getElementById('back');
+const roundInfo = document.getElementById('round-info');
+const panel = document.getElementById('panel');
+
+/* 每跳一下：四周的光亮一下（咚、咚兩段），牌也跟著微微脹一下 */
+function pulse(p) {
+  if (!flash.animate) return;
+  const dur = Math.min(520, p * 1000 * 0.92);
+  flash.animate(
+    [{ opacity: .85, offset: 0 }, { opacity: .25, offset: .3 }, { opacity: .55, offset: .4 }, { opacity: 0, offset: 1 }],
+    { duration: dur, easing: 'ease-out' });
+  cardbox.animate(
+    [{ transform: 'scale(1.045)', offset: 0 }, { transform: 'scale(1.01)', offset: .3 }, { transform: 'scale(1.03)', offset: .4 }, { transform: 'scale(1)', offset: 1 }],
+    { duration: dur, easing: 'ease-out' });
+}
+function popIn(...els) {
+  els.forEach(el => {
+    el.classList.remove('pop');
+    void el.offsetWidth;
+    el.classList.add('pop');
+  });
+}
+
+/* ===== 遊戲狀態 =====
+   intro   ：開場標題
+   ready   ：新的一輪，牌背朝上，還沒翻
+   playing ：翻牌中
+   empty   ：52 張翻完了都沒人中
+   red     ：中了，亮紅燈＋心跳
+   green   ：任務完成，亮綠燈＋成功音效 */
+let state = 'intro';
+let round = 1;
+let deck = newDeck();
+let pos = 0;              /* 這一輪已經翻了幾張；目前的牌是 deck[pos - 1] */
+let redFrom = 'playing';  /* 紅燈是從哪個狀態按下去的（退回一步用） */
+
+const current = () => (pos > 0 ? deck[pos - 1] : null);
+const callOf = n => ((n - 1) % 13) + 1;   /* 第 n 張要喊的數字：1～13 循環 */
+const isHit = () => { const c = current(); return !!c && c.n === callOf(pos); };
+
+function render() {
+  document.body.classList.toggle('s-red', state === 'red');
+  document.body.classList.toggle('s-green', state === 'green');
+  intro.style.display = state === 'intro' ? 'flex' : 'none';
+  drawview.style.display = state === 'intro' ? 'none' : 'flex';
+
+  const c = current();
+  if (state !== 'intro') cardbox.innerHTML = c ? cardSVG(c) : backSVG();
+
+  /* 翻牌時上方不放字，畫面只留撲克牌；位置留著，紅燈出字時牌才不會跳動 */
+  if (state === 'ready') {
+    reading.textContent = '第 ' + round + ' 輪';
+  } else if (state === 'playing' || state === 'empty') {
+    reading.textContent = '';
+  } else if (state === 'red') {
+    reading.textContent = '中了！';
+  } else if (state === 'green') {
+    reading.textContent = '成功！';
+  }
+
+  /* 下方小字與按鈕 */
+  const roundTxt = '第 ' + round + ' 輪';
+  if (state === 'intro') roundInfo.textContent = '';
+  else if (state === 'ready') roundInfo.textContent = roundTxt + ' ・ 新的一副 52 張 ・ 按空白鍵翻第一張';
+  else if (state === 'playing') roundInfo.textContent = roundTxt + ' ・ 第 ' + pos + ' / 52 張' + (isHit() ? ' ・ 數字對上了，按 Enter 鎖定' : '');
+  else if (state === 'empty') roundInfo.textContent = roundTxt + ' ・ 52 張翻完了 ・ ' + (isHit() ? '數字對上了，按 Enter 鎖定' : '按 Enter 換一副新牌');
+  else if (state === 'red') roundInfo.textContent = roundTxt + ' ・ 任務進行中 ・ 有人完成舉手就按 Enter';
+  else if (state === 'green') roundInfo.textContent = roundTxt + ' 結束 ・ 按 Enter 進入下一輪';
+
+  flipBtn.disabled = !(state === 'intro' || state === 'ready' || state === 'playing');
+  enterBtn.disabled = (state === 'intro' || state === 'ready');
+  enterBtn.textContent =
+    state === 'red' ? '任務完成' :
+    state === 'green' ? '下一輪' :
+    (state === 'empty' && !isHit()) ? '換一副新牌' : '中了！鎖定';
+  backBtn.disabled = (state === 'intro' || state === 'ready');
+}
+
+/* 空白鍵：翻下一張 */
+function onFlip() {
+  if (state === 'red' || state === 'green' || state === 'empty') return;
+  audio();   /* 第一次按鍵時先把音效喚醒，之後紅燈才不會慢半拍 */
+  if (pos >= deck.length) { state = 'empty'; render(); return; }
+  pos++;
+  state = pos >= deck.length ? 'empty' : 'playing';
+  render();
+  popIn(cardbox, reading);
+}
+
+function nextRound() {
+  round++;
+  deck = newDeck();
+  pos = 0;
+  state = 'ready';
+  render();
+  popIn(cardbox, reading);
+}
+
+/* Enter：中了鎖定（紅燈）→ 任務完成（綠燈）→ 下一輪 */
+function onEnter() {
+  if (state === 'intro' || state === 'ready') return;
+  if (state === 'playing' || (state === 'empty' && isHit())) {
+    redFrom = state;
+    state = 'red';
+    render();
+    popIn(reading);
+    startHeartbeat();
+  } else if (state === 'red') {
+    stopHeartbeat();
+    state = 'green';
+    render();
+    popIn(reading);
+    playWin();
+    if (flash.animate) flash.animate([{ opacity: .9 }, { opacity: 0 }], { duration: 700, easing: 'ease-out' });
+  } else {
+    /* 綠燈之後、或 52 張翻完沒人中：換新的一副牌 */
+    nextRound();
+  }
+}
+
+/* Backspace：按錯時退回一步（綠燈→紅燈→翻牌中→上一張） */
+function onBack() {
+  if (state === 'green') {
+    state = 'red';
+    render();
+    startHeartbeat();
+  } else if (state === 'red') {
+    stopHeartbeat();
+    state = redFrom;
+    render();
+  } else if (state === 'playing' || state === 'empty') {
+    pos--;   /* 這張牌放回牌堆最上面，下次翻出來還是同一張 */
+    state = pos > 0 ? 'playing' : 'ready';
+    render();
+  }
+}
+
+flipBtn.addEventListener('click', () => { onFlip(); flipBtn.blur(); });
+enterBtn.addEventListener('click', () => { onEnter(); enterBtn.blur(); });
+backBtn.addEventListener('click', () => { onBack(); backBtn.blur(); });
+window.addEventListener('keydown', e => {
+  if (panel.style.display === 'block') return;
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.code === 'Space') {
+    e.preventDefault();
+    if (!e.repeat) onFlip();
+  } else if (e.code === 'Enter' || e.code === 'NumpadEnter') {
+    e.preventDefault();
+    if (!e.repeat) onEnter();
+  } else if (e.code === 'Backspace') {
+    e.preventDefault();
+    if (!e.repeat) onBack();
+  } else if (e.code === 'KeyF' && !e.repeat) {
+    e.preventDefault();
+    toggleFullscreen();
+  }
+});
+
+/* ===== 全螢幕 ===== */
+/* iPhone 的 Safari 不支援網頁全螢幕 API，偵測不到就把整段入口藏起來 */
+const fsBtn = document.getElementById('fs');
+if (!(document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen)) {
+  document.getElementById('fs-wrap').style.display = 'none';
+}
+function toggleFullscreen() {
+  const doc = document, root = doc.documentElement;
+  const enter = root.requestFullscreen || root.webkitRequestFullscreen;
+  if (!enter) return;
+  if (doc.fullscreenElement || doc.webkitFullscreenElement) {
+    (doc.exitFullscreen || doc.webkitExitFullscreen).call(doc);
+  } else {
+    enter.call(root);
+  }
+}
+fsBtn.addEventListener('click', () => { toggleFullscreen(); fsBtn.blur(); });
+['fullscreenchange', 'webkitfullscreenchange'].forEach(ev =>
+  document.addEventListener(ev, () => {
+    const on = document.fullscreenElement || document.webkitFullscreenElement;
+    fsBtn.textContent = on ? '點我退出全螢幕（或按 Esc）' : '點我進入全螢幕';
+  }));
+
+/* ===== 控制台 ===== */
+let testTimer = null;
+function stopTest() {
+  if (testTimer) { clearTimeout(testTimer); testTimer = null; }
+  if (state !== 'red') stopHeartbeat();
+}
+function refreshPanel() {
+  document.querySelectorAll('#font-btns button').forEach(b => b.classList.toggle('on', b.dataset.f === fontKey));
+  document.getElementById('vol').value = vol;
+  document.getElementById('vol-val').textContent = vol === 0 ? '靜音' : vol + '%';
+  document.getElementById('bpm').value = bpm;
+  document.getElementById('bpm-val').textContent = bpm + ' 下／分';
+}
+function applyVol() { if (master) master.gain.value = vol / 100; }
+document.getElementById('console-link').addEventListener('click', () => {
+  const open = panel.style.display === 'block';
+  panel.style.display = open ? 'none' : 'block';
+  if (open) stopTest();
+  refreshPanel();
+});
+document.getElementById('font-btns').addEventListener('click', e => {
+  const f = e.target.dataset ? e.target.dataset.f : null;
+  if (f && FONTS[f]) { fontKey = f; save('heart-font', f); applyFont(); }
+});
+document.getElementById('vol').addEventListener('input', e => {
+  vol = parseInt(e.target.value, 10);
+  save('heart-vol', vol);
+  applyVol();
+  refreshPanel();
+});
+document.getElementById('bpm').addEventListener('input', e => {
+  bpm = parseInt(e.target.value, 10);
+  save('heart-bpm', bpm);
+  refreshPanel();
+});
+/* 試聽：心跳響 4 秒自動停（正在紅燈時不會把正式的心跳關掉） */
+document.getElementById('test-heart').addEventListener('click', () => {
+  if (state === 'red') return;
+  stopTest();
+  startHeartbeat();
+  testTimer = setTimeout(stopTest, 4000);
+});
+document.getElementById('test-win').addEventListener('click', () => { playWin(); });
+document.getElementById('panel-close').addEventListener('click', () => {
+  panel.style.display = 'none';
+  stopTest();
+});
+document.getElementById('panel-reset').addEventListener('click', () => {
+  fontKey = DEFAULTS.font; vol = DEFAULTS.vol; bpm = DEFAULTS.bpm;
+  save('heart-font', fontKey); save('heart-vol', vol); save('heart-bpm', bpm);
+  applyVol();
+  applyFont();
+  render();
+});
+
+/* ===== 套用字體（牌面 SVG 一併重畫） ===== */
+function applyFont() {
+  const F = FONTS[fontKey];
+  document.documentElement.style.setProperty('--face', F.stack);
+  document.documentElement.style.setProperty('--fw', F.weight);
+  renderDeco();
+  render();
+  refreshPanel();
+}
+applyFont();
+</script>
+</body>
+</html>
