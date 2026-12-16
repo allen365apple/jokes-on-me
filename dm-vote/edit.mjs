@@ -1,6 +1,6 @@
-// 最後更新：2026-12-17 03:27（台北）
+// 最後更新：2026-12-17 03:37（台北）
 // 誰幫忙的：OpenBot／Claude
-// 修改摘要：修改題目頁：名單只留八位成員（拿掉林靖與自己輸入名字），選名字、逐題寫建議、送出看總表
+// 修改摘要：每題附題目投影片、Q10／Q11 補脈絡；Q12 改成列出芭樂叫過的暱稱，請大家發明沒叫過的
 //
 // 網址要帶團隊專屬代碼：edit.html?t=代碼（代碼只放在不上傳的 keys.private.json）。
 // #edit＝填寫頁、#summary＝總表、沒有 #＝選名字。
@@ -10,14 +10,17 @@ import { rpc, store, $, $$, esc, avatarFor, splitTitle } from "./shared.mjs?v=2"
 const TOKEN = (new URLSearchParams(location.search).get("t") || "").trim();
 // 只有這八位（資料庫 dmv_edit_submit 也只接受這八個名字；要加人兩邊一起改）
 const MEMBERS = ["傑哥", "柏文", "大弋", "竹節蟲", "芭樂", "兔子", "巧達", "又又"];
-// 各題的小提醒（key 是題號 Q 幾）
+// 各題的小提醒與脈絡（key 是題號 Q 幾）
 const NOTES = {
-  12: "提醒：這題的錯誤選項是投影片上芭樂真的叫過的暱稱，改了會跟投影片對不上。想到更好笑的還是可以寫，柏文會再決定要不要採用。",
+  10: "脈絡：芭樂收工後傳 LINE 給搭檔「搭檔今天辛苦了，很多有趣的答案」「之後專場一起加油吧」。對方過了一個多小時才回三張兔兔貼圖，接著問「這是喝酒懲罰遊戲嗎」「但還是謝謝ㄉ 挺開心ㄉ」。芭樂回「不是哈哈哈哈」，再補一句「就是想說＿＿」，要猜的就是這句。錯誤選項要像他這時候會補的話。",
+  11: "脈絡：投影片是兔子和又又的 LINE 搜尋結果，每句最後幾個字被遮住，例如「你覺得我們要＿＿比較好」「我在想安全帽＿＿」「你想＿＿」「那我們今天＿＿」「你們招生影片要＿＿」「啊你有想到情勒＿＿嗎」，同一個詞搜到 55 則。錯誤選項要能接進這些句子都通順。",
+  12: "這題換個玩法：下面先列出芭樂真的叫過大弋的暱稱（投影片上有，不用改）。請你發明芭樂「沒叫過」、但聽起來很像他會亂叫的暱稱，最多寫 5 個，綠色是現在題目用的例子。",
   13: "三格共用同一組 8 個名字：綠色的 3 個是正確答案（右邊標了是哪一格），其他 5 個可以建議換成別的名字。",
 };
 const NAME_KEY = "dmv:edit:name";
 const draftKey = (name) => `dmv:edit:draft:${name}`;
 const MAX_BODY = 60;
+const INVENT_SLOTS = 5;     // 發明模式（Q12）每人最多寫幾個，資料庫記成選項 100～104
 
 const app = $("#app"), dock = $("#dock"), sendBtn = $("#send"), dockHint = $("#dock-hint"), who = $("#who");
 
@@ -62,6 +65,26 @@ function rightHtml(g) {
   const n = g.right.size;
   return `<div class="e-right"><p>正確答案${n > 1 ? `（${n} 個）` : ""}</p><ul>${items}</ul></div>`;
 }
+
+// 題目投影片（只有題目頁，本來就公開在大螢幕上）；點圖開大圖
+function slideHtml(q, folded = false) {
+  if (!q.slide || !/^[\w.-]+\.(jpe?g|png)$/i.test(q.slide)) return "";
+  const src = `./slides/${q.slide}`;
+  const img = `<a class="e-slide" href="${src}" target="_blank" rel="noopener"><img src="${src}" loading="lazy" alt="Q${qno(q)} 題目投影片" /></a>`;
+  return folded ? `<details class="e-slide-d"><summary>看題目投影片</summary>${img}</details>` : img;
+}
+
+// 發明模式（Q12）：列出真的叫過的（錯誤選項）與現在的例子（正確答案），下面是大家發明的
+function inventParts(q) {
+  const opts = q.parts[0].options, right = new Set([q.answers[0]].flat().map(Number));
+  const called = opts.map((_, i) => i).filter((i) => !right.has(i));
+  const examples = opts.map((_, i) => i).filter((i) => right.has(i));
+  return `<h3>芭樂真的叫過大弋的暱稱（不用改）</h3>
+    <ul class="e-called">${called.map((i) => `<li>${esc(opts[i])}</li>`).join("")}</ul>
+    <div class="e-right"><p>例子：現在題目用的「沒叫過」的暱稱</p><ul>${examples.map((i) =>
+      `<li><b aria-hidden="true">✓</b><span>${esc(opts[i])}</span></li>`).join("")}</ul></div>`;
+}
+const inventKeys = (q) => Array.from({ length: INVENT_SLOTS }, (_, i) => keyOf(q.idx, 0, 100 + i));
 
 function titleHtml(q) {
   const t = splitTitle(q.title);
@@ -174,6 +197,14 @@ async function showEdit() {
 }
 
 function editCard(q) {
+  if (q.invent) {
+    return `<section class="e-q" id="q${q.idx}">${titleHtml(q)}${slideHtml(q)}<div class="e-group">${inventParts(q)}
+      <h3 class="e-h3in">換你寫：芭樂「沒叫過」的暱稱</h3>
+      <ol class="e-wrongs">${inventKeys(q).map((k, i) => `<li class="e-w" data-row="${k}">
+        <label class="e-in"><span class="sr">發明的暱稱 ${i + 1}</span>
+          <input type="text" data-k="${k}" maxlength="${MAX_BODY}" enterkeyhint="next" autocomplete="off"
+            placeholder="${i ? "再一個…（可留白）" : "例如：大○○前輩"}" /></label></li>`).join("")}</ol></div></section>`;
+  }
   const groups = groupsOf(q).map((g) => `<div class="e-group">
       <h3>${esc(g.title)}</h3>
       ${rightHtml(g)}
@@ -187,7 +218,7 @@ function editCard(q) {
         </li>`;
       }).join("")}</ol>
     </div>`).join("");
-  return `<section class="e-q" id="q${q.idx}">${titleHtml(q)}${groups}</section>`;
+  return `<section class="e-q" id="q${q.idx}">${titleHtml(q)}${slideHtml(q)}${groups}</section>`;
 }
 
 const changedKeys = () => {
@@ -262,7 +293,16 @@ function drawSummary() {
     by.set(k, [...(by.get(k) || []), s]);
   }
   const narrow = filter.only || !!filter.person;
+  const listHtml = (list) => list.length ? `<ul class="s-list">${list.map((s) => `<li class="${s.author === me ? "mine" : ""}">
+      <b>${esc(s.author)}</b><span>${esc(s.body)}</span><time>${esc(timeText(s.updated_at))}</time></li>`).join("")}</ul>`
+    : `<p class="s-none">還沒有人建議</p>`;
   const cards = summary.questions.map((q) => {
+    if (q.invent) {
+      const list = inventKeys(q).flatMap((k) => by.get(k) || []).sort((a, b) => a.updated_at.localeCompare(b.updated_at));
+      if (narrow && !list.length) return "";
+      return `<section class="e-q" id="q${q.idx}">${titleHtml(q)}${slideHtml(q, true)}<div class="e-group">${inventParts(q)}
+        <div class="s-w"><div class="e-orig"><span class="e-tag">大家發明的「沒叫過」的暱稱</span></div>${listHtml(list)}</div></div></section>`;
+    }
     const groups = groupsOf(q).map((g) => {
       const rows = g.wrong.map((oi) => {
         const list = by.get(keyOf(q.idx, g.first, oi)) || [];
@@ -278,7 +318,7 @@ function drawSummary() {
       return `<div class="e-group"><h3>${esc(g.title)}</h3>${rightHtml(g)}<ol class="e-wrongs">${rows}</ol></div>`;
     }).join("");
     if (narrow && !groups) return "";
-    return `<section class="e-q" id="q${q.idx}">${titleHtml(q)}${groups}</section>`;
+    return `<section class="e-q" id="q${q.idx}">${titleHtml(q)}${slideHtml(q, true)}${groups}</section>`;
   }).join("");
 
   app.innerHTML = `<div class="e-intro">

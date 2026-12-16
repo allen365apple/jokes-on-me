@@ -1,7 +1,7 @@
 /*
-  最後更新：2026-12-17 03:27（台北）
+  最後更新：2026-12-17 03:37（台北）
   誰幫忙的：OpenBot／Claude
-  修改摘要：修改題目頁樣式；頁首與題號列改不透明、下方送出區加實心底、標題斷行改自然
+  修改摘要：加上題目投影片、Q12 發明模式（叫過的暱稱標籤、發明欄位）的樣式
 */
 /* 只給 edit.html 用；共用的顏色、按鈕、頁首在 style.css */
 .edit { --w: 720px; }
@@ -126,3 +126,18 @@
   .e-q { padding: 24px 22px 20px; }
   .e-group { padding: 16px 16px; }
 }
+
+/* 題目投影片：填寫頁直接顯示，總表收合 */
+.e-slide { display: block; margin-top: 12px; border-radius: 14px; overflow: hidden; background: #000; border: 1px solid #2a2a2a; }
+.e-slide img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: contain; }
+.e-slide-d { margin-top: 10px; }
+.e-slide-d summary { display: inline-block; padding: 7px 14px; border: 1px solid #3a3a3a; border-radius: 99px; color: #ddd; font-size: 14px; font-weight: 800; cursor: pointer; list-style: none; }
+.e-slide-d summary::-webkit-details-marker { display: none; }
+.e-slide-d summary::before { content: "▸ "; color: var(--orange); }
+.e-slide-d[open] summary::before { content: "▾ "; }
+
+/* 發明模式（Q12）：真的叫過的暱稱用灰色標籤，下面是發明欄位 */
+.e-called { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
+.e-called li { padding: 6px 12px; border-radius: 99px; background: #fff; color: #333; font-size: 15px; font-weight: 800; }
+.e-h3in { margin: 16px 4px 0 !important; }
+.e-group .e-w .e-in:first-child { margin-top: 0; }

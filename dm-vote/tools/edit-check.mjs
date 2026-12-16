@@ -1,6 +1,6 @@
-// 最後更新：2026-12-17 03:29（台北）
+// 最後更新：2026-12-17 03:38（台北）
 // 誰幫忙的：OpenBot／Claude
-// 修改摘要：新增修改題目頁的瀏覽器實測：手機與電腦各走一次選名字→寫建議→送出→總表→換人→回來改，跑完清掉測試建議
+// 修改摘要：修改題目頁實測加上題目投影片、Q10／Q11 脈絡、Q12 發明模式的檢查
 //
 // 用法：先 npm start，再 node tools/edit-check.mjs [截圖資料夾]
 // 會寫入正式的 dmv_suggestions（用四位成員的名字），跑完用網站自己的「清空＝撤回」把這些筆數刪掉。
@@ -101,7 +101,15 @@ async function run(cfg) {
   assert.equal(await page.locator("#q12 .e-group").count(), 1, "Q13 三格合成一組");
   assert.equal(await page.locator("#q12 .e-right li").count(), 3);
   assert.equal(await page.locator("#q12 .e-w").count(), 5);
-  assert.ok((await page.locator("#q11 .e-note").textContent()).includes("投影片"), "Q12 有小提醒");
+  assert.ok((await page.locator("#q11 .e-note").textContent()).includes("沒叫過"), "Q12 有說明");
+  assert.equal(await page.locator("#q11 .e-called li").count(), 5, "Q12 列出芭樂真的叫過的 5 個");
+  assert.equal(await page.locator("#q11 .e-right li").count(), 3, "Q12 例子 3 個");
+  assert.equal(await page.locator("#q11 input[data-k]").count(), 5, "Q12 有 5 格可發明");
+  for (const q of ["#q9", "#q10"]) assert.ok((await page.locator(`${q} .e-note`).textContent()).startsWith("脈絡"), `${q} 要有脈絡`);
+  // 每題都有題目投影片，而且真的載得出來
+  assert.equal(await page.locator(".e-q .e-slide img").count(), 11);
+  await page.evaluate(async () => { for (const img of document.querySelectorAll(".e-slide img")) { img.loading = "eager"; await img.decode().catch(() => {}); } });
+  assert.equal(await page.evaluate(() => [...document.querySelectorAll(".e-slide img")].filter((i) => !i.naturalWidth).length), 0, "投影片都要載入");
   await noOverflow(page, "填寫頁");
   await shot("2-edit-top");
 
@@ -120,6 +128,12 @@ async function run(cfg) {
   await page.evaluate(() => document.querySelector("#q12").scrollIntoView({ block: "start" }));
   await page.waitForTimeout(300);
   await shot("4-edit-q13");
+  await page.evaluate(() => document.querySelector("#q11").scrollIntoView({ block: "start" }));
+  await page.waitForTimeout(300);
+  await shot("4b-edit-q12");
+  await page.evaluate(() => document.querySelector("#q9").scrollIntoView({ block: "start" }));
+  await page.waitForTimeout(300);
+  await shot("4c-edit-q10");
   assert.match(await page.locator("#send").textContent(), /4 處更動/);
 
   await page.click("#send");
