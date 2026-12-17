@@ -1,18 +1,19 @@
-// 最後更新：2026-12-17 14:28（台北）
+// 最後更新：2026-12-17 20:59（台北）
 // 誰幫忙的：OpenBot／Claude
-// 修改摘要：舊設定一律換回右上角小視窗（有電腦還記著「放右側」，投影片被縮小）
+// 修改摘要：右上角名次小視窗預設關閉（按 H 或控制台勾「顯示名次」才出現）
 import { code, isRehearsal, sb, rpc, watchSession, store, $, $$, esc, secs, splitTitle, pickText } from "./shared.mjs?v=2";
 
 const KEY_STORE = `dmv:${code}:key`;
 const PREF_STORE = "dmv:screen:prefs";
-const DEFAULTS = { v: 6, offset: 0, qr: 30, panel: 1.8, panelW: 22, panelMode: "mini", panelPos: "tr", alpha: 0.86, maxNames: 30,
+const DEFAULTS = { v: 7, offset: 0, qr: 30, panel: 1.8, panelW: 22, panelMode: "mini", panelPos: "tr", alpha: 0.86, maxNames: 30,
   mini: 1.96, miniW: 12, miniPos: [74.1, 15.9],   // 柏文 2026-12-17 指定的預設位置與大小（投影畫面的百分比）
-  miniAnim: true, emphasis: "marker", showPanel: true, showBadge: true, badge: 1.5, joinUrl: "" };
+  miniAnim: true, emphasis: "marker", showPanel: false, showBadge: true, badge: 1.5, joinUrl: "" };
 
 let prefs = { ...DEFAULTS, ...store.get(PREF_STORE, {}) };
 if ((prefs.v || 0) < 3) prefs = { ...prefs, panelMode: "mini", emphasis: "marker" };   // 舊設定：名單改右上角小視窗、強調改螢光筆
 if ((prefs.v || 0) < 4) prefs = { ...prefs, v: 4, miniW: 12, miniAnim: true };        // 小視窗寬度改成跟著大小一起縮放
 if ((prefs.v || 0) < 6) prefs = { ...prefs, v: 6, panelMode: "mini", mini: DEFAULTS.mini, miniW: DEFAULTS.miniW, miniPos: [...DEFAULTS.miniPos] };
+if ((prefs.v || 0) < 7) prefs = { ...prefs, v: 7, showPanel: false };   // 柏文 2026-12-17：名次小視窗預設關閉，要看再按 H
 // ↑ 名次一律回到右上角小視窗＋柏文指定的預設位置與大小（有電腦還記著舊的「放右側」擺法，投影片會被縮小）
 let key = null;
 let st = null;            // 目前場次狀態

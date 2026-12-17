@@ -1,6 +1,6 @@
-// 最後更新：2026-12-17 00:03（台北）
+// 最後更新：2026-12-17 20:59（台北）
 // 誰幫忙的：OpenBot／Claude
-// 修改摘要：用真的瀏覽器模擬一台大螢幕＋三支手機，走完整場並截圖
+// 修改摘要：名次小視窗改成預設關閉，測試時先打開再檢查
 //
 // 用法：先 npm start，再 node tools/browser-check.mjs [截圖資料夾]
 // 只會動排練場 DMTEST，跑完會重置。需要主機上有 Chromium。
@@ -39,6 +39,8 @@ const watch = (page, who) => {
 };
 
 const screenCtx = await browser.newContext({ viewport: { width: 1600, height: 900 } });
+// 名次小視窗現在預設關閉；測試要檢查名單內容，所以先打開
+await screenCtx.addInitScript(() => localStorage.setItem("dmv:screen:prefs", JSON.stringify({ v: 7, showPanel: true })));
 const screen = await screenCtx.newPage();
 watch(screen, "大螢幕");
 await screen.goto(`${BASE}/screen.html?code=${CODE}&key=${KEY}`);
