@@ -1,16 +1,18 @@
-// 最後更新：2026-12-17 04:09（台北）
+// 最後更新：2026-12-17 14:20（台北）
 // 誰幫忙的：OpenBot／Claude
-// 修改摘要：控制台依資訊層級重新整理：上方固定進度與上下一步、中間可收合分區、最下面小字放重置與快捷鍵
+// 修改摘要：右上角小視窗預設改成柏文指定的位置與大小（左 74.1%、上 15.9%、寬約 23.6%）
 import { code, isRehearsal, sb, rpc, watchSession, store, $, $$, esc, secs, splitTitle, pickText } from "./shared.mjs?v=2";
 
 const KEY_STORE = `dmv:${code}:key`;
 const PREF_STORE = "dmv:screen:prefs";
-const DEFAULTS = { v: 4, offset: 0, qr: 30, panel: 1.8, panelW: 22, panelMode: "mini", panelPos: "tr", alpha: 0.86, maxNames: 30,
-  mini: 1.3, miniW: 12, miniPos: null, miniAnim: true, emphasis: "marker", showPanel: true, showBadge: true, badge: 1.5, joinUrl: "" };
+const DEFAULTS = { v: 5, offset: 0, qr: 30, panel: 1.8, panelW: 22, panelMode: "mini", panelPos: "tr", alpha: 0.86, maxNames: 30,
+  mini: 1.96, miniW: 12, miniPos: [74.1, 15.9],   // 柏文 2026-12-17 指定的預設位置與大小（投影畫面的百分比）
+  miniAnim: true, emphasis: "marker", showPanel: true, showBadge: true, badge: 1.5, joinUrl: "" };
 
 let prefs = { ...DEFAULTS, ...store.get(PREF_STORE, {}) };
 if ((prefs.v || 0) < 3) prefs = { ...prefs, panelMode: "mini", emphasis: "marker" };   // 舊設定：名單改右上角小視窗、強調改螢光筆
 if ((prefs.v || 0) < 4) prefs = { ...prefs, v: 4, miniW: 12, miniAnim: true };        // 小視窗寬度改成跟著大小一起縮放
+if ((prefs.v || 0) < 5) prefs = { ...prefs, v: 5, mini: DEFAULTS.mini, miniW: DEFAULTS.miniW, miniPos: [...DEFAULTS.miniPos] };   // 換成新的預設位置與大小
 let key = null;
 let st = null;            // 目前場次狀態
 let bank = [];            // 全部題目（含正解與圖檔）
@@ -178,7 +180,7 @@ function render() {
   if (consoleOpen) paintConsoleStatus();
 }
 
-// ── 小視窗：直接用滑鼠拖曳移動、拖四個角縮放、雙擊回到右上角 ──
+// ── 小視窗：直接用滑鼠拖曳移動、拖四個角縮放、雙擊回到預設位置 ──
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 function applyMiniPos() {
   const custom = prefs.panelMode === "mini" && Array.isArray(prefs.miniPos);
@@ -227,7 +229,7 @@ panel.addEventListener("pointercancel", endDrag);
 panel.addEventListener("dblclick", () => {
   if (prefs.panelMode !== "mini") return;
   prefs.mini = DEFAULTS.mini; prefs.miniW = DEFAULTS.miniW;
-  setPref("miniPos", null);
+  setPref("miniPos", [...DEFAULTS.miniPos]);
 });
 
 // 重播小視窗動畫（排練調整用）
@@ -485,8 +487,8 @@ function buildConsole() {
         <select data-pref="emphasis"><option value="marker">螢光筆</option><option value="glow">橘色外框閃動</option><option value="spot">聚光燈（其他地方變暗）</option><option value="zoom">放大跳出</option><option value="none">不強調</option></select></div>
       <div data-when="mini">
         ${slider("mini", "小視窗大小", 0.8, 2.4, 0.05)}
-        <div class="c-btns"><button id="c-mini-reset">小視窗回到右上角</button><button id="c-replay">重播動畫</button></div>
-        <p class="c-hint">畫面上也能直接拖曳小視窗、拖四個角縮放、雙擊回右上角；快捷鍵 <kbd>[</kbd> <kbd>]</kbd> 縮放。</p>
+        <div class="c-btns"><button id="c-mini-reset">小視窗回到預設位置</button><button id="c-replay">重播動畫</button></div>
+        <p class="c-hint">畫面上也能直接拖曳小視窗、拖四個角縮放、雙擊回到預設位置；快捷鍵 <kbd>[</kbd> <kbd>]</kbd> 縮放。</p>
       </div>
       <div class="c-checks">
         <label><input type="checkbox" data-pref="showPanel" /> 顯示名次（H）</label>
@@ -625,7 +627,7 @@ cons.addEventListener("click", async (e) => {
   else if (id === "c-lobby") act("dmv_host_goto", { p_phase: "lobby", p_qindex: 0 });
   else if (id === "c-final") act("dmv_host_goto", { p_phase: "final", p_qindex: Math.max(0, bank.length - 1) });
   else if (id === "c-replay") replayPanel();
-  else if (id === "c-mini-reset") { prefs.mini = DEFAULTS.mini; prefs.miniW = DEFAULTS.miniW; setPref("miniPos", null); }
+  else if (id === "c-mini-reset") { prefs.mini = DEFAULTS.mini; prefs.miniW = DEFAULTS.miniW; setPref("miniPos", [...DEFAULTS.miniPos]); }
   else if (id === "c-defaults") { prefs = { ...DEFAULTS, joinUrl: prefs.joinUrl }; markKey = ""; setPref("offset", 0); }
   else if (id === "c-copy") { try { await navigator.clipboard.writeText(joinUrl()); say("已複製"); } catch { say("複製失敗，請手動選取上面的網址"); } }
   else if (id === "c-players-load") loadPlayers();
