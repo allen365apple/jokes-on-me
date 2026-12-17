@@ -1,6 +1,6 @@
--- 最後更新：2026-11-19 04:11
--- 誰幫忙的：Claude Code（Claude Opus 5.5）
--- 修改摘要：初始房間種子的隊名改成攻隊／受隊（只影響全新建立的房間）
+-- 最後更新：2026-12-17 08:35
+-- 誰幫忙的：OpenBot／Claude
+-- 修改摘要：本場設定多存「輸贏附帶」（stakeType／stake），所有投影裝置顯示同一段懲罰或獎勵文字
 -- Fixed public URL, browser-per-round ballots, publicly callable controller RPCs.
 begin;
 create table if not exists public.jlv_live_private(id text primary key, secret text not null);
@@ -89,13 +89,19 @@ declare s jsonb; last_id uuid; totals jsonb; t jsonb; m jsonb; begin
     if coalesce(m->>'avatar','')<>'' and coalesce(m->>'avatar','') !~ '^(https://|\.\./love-improv/profiles/)' then raise exception '頭像網址不正確。'; end if;
    end loop;
   end loop;
+  -- 輸贏附帶可省略（舊版前端不送），有送才檢查並覆蓋。
+  if p_settings ? 'stakeType' and (coalesce(p_settings->>'stakeType','') not in ('reward','penalty') or jsonb_typeof(p_settings->'stake') is distinct from 'string' or char_length(p_settings->>'stake')>120) then raise exception '輸贏附帶格式不正確。'; end if;
   -- Ended round metadata is immutable; saved settings apply only to the next round.
   if s->>'status'='closed' then
    s:=s||jsonb_build_object('next_settings',p_settings);
-  else s:=s||jsonb_build_object('teams',p_settings->'teams','title',p_settings->>'title','expected',(p_settings->>'expected')::integer); end if;
+  else
+   s:=s||jsonb_build_object('teams',p_settings->'teams','title',p_settings->>'title','expected',(p_settings->>'expected')::integer);
+   if p_settings ? 'stakeType' then s:=s||jsonb_build_object('stakeType',p_settings->'stakeType','stake',p_settings->'stake'); end if;
+  end if;
  else raise exception '狀態已變更，請重新確認畫面。'; end if;
  if p_operation='restart' and s ? 'next_settings' then
   s:=s||jsonb_build_object('teams',s->'next_settings'->'teams','title',s->'next_settings'->>'title','expected',(s->'next_settings'->>'expected')::integer);
+  if s->'next_settings' ? 'stakeType' then s:=s||jsonb_build_object('stakeType',s->'next_settings'->'stakeType','stake',s->'next_settings'->'stake'); end if;
   s:=s-'next_settings';
  end if;
  s:=s||jsonb_build_object('version',(s->>'version')::bigint+1);

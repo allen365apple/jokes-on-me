@@ -1,6 +1,6 @@
-// 最後更新：2026-11-19 04:26
-// 誰幫忙的：Claude Code（Claude Opus 5.5）
-// 修改摘要：新增輸贏附帶的設定換新與揭曉文字測試；預設隊名斷言為攻隊
+// 最後更新：2026-12-17 08:35
+// 誰幫忙的：OpenBot／Claude
+// 修改摘要：新增輸贏附帶存進本場設定的測試（檢查、從場次讀取、排練存檔與建立場次）
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -21,6 +21,8 @@ import {
   DEFAULT_STAKE,
   stakePreferences,
   stakeClause,
+  validateStake,
+  sessionStake,
 } from "../core.mjs";
 
 const fresh = () => ({ session: newSession("test-session"), votes: {} });
@@ -192,17 +194,25 @@ test("foreground adapts to custom team colors", () => {
   assert.equal(inkFor("#000000"), "#ffffff");
 });
 
-test("old prize-only preferences switch to the prison-uniform penalty once", () => {
+test("older stake preferences switch to the current show penalty once, then keep edits", () => {
   assert.deepEqual(
     stakePreferences({ prize: "將獲得傑哥請吃橘色涮涮鍋！" }),
     DEFAULT_STAKE,
   );
   assert.deepEqual(
-    stakePreferences({ stakeVersion: 1, stakeType: "reward", stake: "請吃飯" }),
-    { stakeType: "reward", stake: "請吃飯", stakeVersion: 1 },
+    stakePreferences({
+      stakeVersion: 1,
+      stakeType: "penalty",
+      stake: "要穿囚服拍照！",
+    }),
+    DEFAULT_STAKE,
+  );
+  assert.deepEqual(
+    stakePreferences({ stakeVersion: 2, stakeType: "reward", stake: "請吃飯" }),
+    { stakeType: "reward", stake: "請吃飯", stakeVersion: 2 },
   );
   assert.equal(
-    stakePreferences({ stakeVersion: 1, stakeType: "bogus", stake: 3 })
+    stakePreferences({ stakeVersion: 2, stakeType: "bogus", stake: 3 })
       .stakeType,
     "penalty",
   );
@@ -211,11 +221,55 @@ test("stake clause names the loser for penalties and follows the winner for rewa
   assert.deepEqual(stakeClause(DEFAULT_STAKE, 0), {
     joiner: "！",
     team: 1,
-    text: "要穿囚服拍照！",
+    text: "要做出芭樂設計的超恥一發役！",
   });
   assert.deepEqual(
     stakeClause({ stakeType: "reward", stake: " 將獲得獎品 " }, 1),
     { joiner: "，", team: null, text: "將獲得獎品" },
   );
   assert.equal(stakeClause({ stakeType: "penalty", stake: "  " }, 0), null);
+});
+
+test("stake is part of session settings: validated, read from the session, local only as fallback", () => {
+  assert.deepEqual(validateStake({ stakeType: "reward", stake: "請吃飯" }), {
+    stakeType: "reward",
+    stake: "請吃飯",
+  });
+  assert.equal(
+    validateStake({ stakeType: "bogus", stake: "x" }).stakeType,
+    "penalty",
+  );
+  assert.equal(validateStake({ stake: "😀".repeat(120) }).stake.length, 240);
+  assert.throws(() => validateStake({ stake: "a".repeat(121) }), /120/);
+  const local = { stakeType: "reward", stake: "本機" };
+  assert.equal(sessionStake({ title: "舊場次" }, local), local);
+  assert.equal(sessionStake(null, local), local);
+  assert.deepEqual(
+    sessionStake({ stakeType: "penalty", stake: "要拍照" }, local),
+    { stakeType: "penalty", stake: "要拍照" },
+  );
+  assert.deepEqual(sessionStake({ stakeType: "penalty", stake: "" }, local), {
+    stakeType: "penalty",
+    stake: "",
+  });
+});
+
+test("demo save and new session carry the stake; old-style saves keep it", () => {
+  const created = newSession("s", {
+    teams: DEFAULT_TEAMS,
+    stakeType: "reward",
+    stake: "請吃飯",
+  });
+  assert.equal(created.stakeType, "reward");
+  assert.equal(newSession("s").stakeType, undefined);
+  let next = reduceDemo(fresh(), {
+    type: "settings",
+    settings: { teams: DEFAULT_TEAMS, stakeType: "penalty", stake: "要拍照" },
+  });
+  assert.equal(next.session.stake, "要拍照");
+  next = reduceDemo(next, {
+    type: "settings",
+    settings: { teams: DEFAULT_TEAMS, title: "沒帶附帶" },
+  });
+  assert.equal(next.session.stake, "要拍照");
 });

@@ -1,11 +1,13 @@
-// 最後更新：2026-11-19 04:26
-// 誰幫忙的：Claude Code（Claude Opus 5.5）
-// 修改摘要：勝隊獎勵文字改成「輸贏附帶」：控制台可選勝隊獎勵或輸隊懲罰，揭曉大標依類型顯示
+// 最後更新：2026-12-17 08:35
+// 誰幫忙的：OpenBot／Claude
+// 修改摘要：輸贏附帶搬進「本場設定」，按儲存本場設定存到伺服器，每台投影顯示一致；收盤後打開控制台顯示待套用的下一輪設定
 import {
   DEFAULT_TEAMS,
   DEFAULT_STAKE,
   stakePreferences,
   stakeClause,
+  validateStake,
+  sessionStake,
   ROSTER,
   member,
   validateTeams,
@@ -16,7 +18,7 @@ import {
   stagePosition,
   canPositionStage,
   victorySoundPreferences,
-} from "./core.mjs?v=13";
+} from "./core.mjs?v=14";
 import {
   createStore,
   modeFromUrl,
@@ -291,7 +293,7 @@ function renderHeadline(total) {
       title.textContent = winner === "tie" ? "兩隊平手！" : "本輪沒有有效選票";
       return;
     }
-    const clause = stakeClause(prefs, winner);
+    const clause = stakeClause(sessionStake(state, prefs), winner);
     title.replaceChildren(
       ...teamLabel(state.teams[winner]),
       "獲勝" + (clause ? clause.joiner : ""),
@@ -319,13 +321,17 @@ const STAKE_COPY = {
   reward: { label: "勝隊獎勵文字", placeholder: "將獲得……（留空只顯示勝隊）" },
 };
 
-function syncStakeFields() {
-  const copy = STAKE_COPY[prefs.stakeType] || STAKE_COPY.penalty;
-  $("#stake-type").value = prefs.stakeType;
+/** 控制台的輸贏附帶欄位：標籤與提示跟著選的類型換。 */
+function syncStakeLabel() {
+  const copy = STAKE_COPY[$("#stake-type").value] || STAKE_COPY.penalty;
   $("#stake-label").textContent = copy.label;
   $("#stake-text").placeholder = copy.placeholder;
-  if ($("#stake-text").value !== prefs.stake)
-    $("#stake-text").value = prefs.stake;
+}
+
+function fillStakeFields(stake) {
+  $("#stake-type").value = stake.stakeType;
+  $("#stake-text").value = stake.stake;
+  syncStakeLabel();
 }
 
 function renderStatus() {
@@ -485,7 +491,6 @@ function applyPreferences() {
     $("#" + out).textContent = prefix + prefs[key] + unit;
   });
   $("#sound-enabled").checked = prefs.sound;
-  syncStakeFields();
   $("#victory-audio").volume = Math.max(0, Math.min(100, prefs.volume)) / 100;
   $("#effects-enabled").checked = prefs.effects;
   $("#motion-reduced").checked = prefs.reduced;
@@ -512,9 +517,13 @@ function openSettings() {
     mode === "demo"
       ? "排練模式：只有本瀏覽器的模擬資料，不會影響正式投票。"
       : "公開控制：任何取得此網址的人都能開始、截止、重開投票及修改隊伍。";
-  $("#session-form").elements.title.value = state?.title || "看我笑話・現場 PK";
-  $("#session-form").elements.expected.value = state?.expected || 150;
-  editorTeams = structuredClone(state?.teams || DEFAULT_TEAMS);
+  // 收盤後存的設定放在 next_settings，下一輪才套用；控制台先顯示它，才看得出已經存好。
+  const source = state?.next_settings || state;
+  $("#session-form").elements.title.value =
+    source?.title || "看我笑話・現場 PK";
+  $("#session-form").elements.expected.value = source?.expected || 150;
+  fillStakeFields(sessionStake(source, prefs));
+  editorTeams = structuredClone(source?.teams || DEFAULT_TEAMS);
   renderEditors();
   const editable = isAdmin && (!state || state.status !== "open");
   $("#session-fields").disabled = !editable;
@@ -561,6 +570,10 @@ function settingsValue() {
     title: $("#session-form").elements.title.value,
     expected: Number($("#session-form").elements.expected.value),
     teams: validateTeams(collectEditors()),
+    ...validateStake({
+      stakeType: $("#stake-type").value,
+      stake: $("#stake-text").value,
+    }),
   };
 }
 
@@ -844,16 +857,7 @@ function bindEvents() {
 }
 
 function bindPreferences() {
-  $("#stake-type").addEventListener("change", (e) => {
-    prefs.stakeType = e.target.value === "reward" ? "reward" : "penalty";
-    rememberPreferences();
-    if (!revealing && !testing && state) renderStatus();
-  });
-  $("#stake-text").addEventListener("input", (e) => {
-    prefs.stake = e.target.value;
-    rememberPreferences();
-    if (!revealing && !testing && state) renderStatus();
-  });
+  $("#stake-type").addEventListener("change", syncStakeLabel);
   [
     ["font-scale", "font"],
     ["top-space", "position"],
@@ -912,16 +916,28 @@ function bindForms() {
   $("#session-form").addEventListener("submit", (e) => {
     e.preventDefault();
     panelAction(async () => {
-      render(await store.save(state.id, settingsValue()));
-      $("#settings-message").textContent =
-        "已儲存，本場投影與手機畫面會同步更新。";
+      const settings = settingsValue();
+      const wasClosed = state.status === "closed";
+      render(await store.save(state.id, settings));
+      // 這台也記一份：後端還沒更新、場次沒有輸贏附帶時，至少這台照新設定顯示。
+      prefs.stakeType = settings.stakeType;
+      prefs.stake = settings.stake;
+      rememberPreferences();
+      $("#settings-message").textContent = wasClosed
+        ? "已儲存，下一輪開始時所有投影與手機畫面一起套用。"
+        : "已儲存，本場投影與手機畫面會同步更新。";
     });
   });
   $("#new-session").addEventListener("click", () =>
     panelAction(async () => {
       const settings =
         state && state.status !== "ready"
-          ? { title: state.title, expected: state.expected, teams: state.teams }
+          ? {
+              title: state.title,
+              expected: state.expected,
+              teams: state.teams,
+              ...sessionStake(state, prefs),
+            }
           : settingsValue();
       const next = await store.create(settings);
       await loadSession(next.id);

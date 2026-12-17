@@ -1,6 +1,6 @@
-// 最後更新：2026-11-19 04:26
-// 誰幫忙的：Claude Code（Claude Opus 5.5）
-// 修改摘要：新增輸贏附帶（勝隊獎勵／輸隊懲罰）的預設值、舊設定換新與揭曉文字組法；預設隊名為攻隊／受隊
+// 最後更新：2026-12-17 08:35
+// 誰幫忙的：OpenBot／Claude
+// 修改摘要：輸贏附帶改成本場設定的一部分（validateStake、sessionStake）；本場預設懲罰換成芭樂設計的超恥一發役
 export const ROSTER = [
   "傑哥",
   "芭樂",
@@ -108,6 +108,7 @@ export function newSession(id, settings = {}) {
     created_at: new Date().toISOString(),
     opened_at: null,
     closed_at: null,
+    ...(settings.stakeType != null ? validateStake(settings) : {}),
   };
 }
 /** Return winner index, tie, or empty; never declare a zero-vote winner. */
@@ -184,6 +185,8 @@ export function reduceDemo(record, action) {
       title: settings.title,
       expected: settings.expected,
     });
+    if (action.settings.stakeType != null)
+      Object.assign(s, validateStake(action.settings));
   } else if (
     (action.type === "open" && s.status === "open") ||
     (action.type === "close" && s.status === "closed")
@@ -241,21 +244,50 @@ export function victorySoundPreferences(saved = {}) {
   };
 }
 
-/** 輸贏附帶的本場預設：輸的那隊要穿囚服拍照。 */
+/** 輸贏附帶的本場預設：輸的那隊要做出芭樂設計的超恥一發役（2026-12-17 起；之前是穿囚服拍照）。 */
 export const DEFAULT_STAKE = Object.freeze({
   stakeType: "penalty",
-  stake: "要穿囚服拍照！",
-  stakeVersion: 1,
+  stake: "要做出芭樂設計的超恥一發役！",
+  stakeVersion: 2,
 });
 
-/** 舊版只有「勝隊獎勵文字」：第一次載入新版時換成本場預設，之後保留控制台手動改的內容。 */
+/**
+ * 這台瀏覽器記住的輸贏附帶（場次還沒存時才用得到）。
+ * 本場預設換新時把版本加一：舊版設定第一次載入新版時換成新預設，之後保留控制台手動改的內容。
+ */
 export function stakePreferences(saved = {}) {
-  if (saved.stakeVersion !== 1) return { ...DEFAULT_STAKE };
+  if (saved.stakeVersion !== DEFAULT_STAKE.stakeVersion)
+    return { ...DEFAULT_STAKE };
   return {
     stakeType: saved.stakeType === "reward" ? "reward" : "penalty",
     stake: typeof saved.stake === "string" ? saved.stake : "",
-    stakeVersion: 1,
+    stakeVersion: DEFAULT_STAKE.stakeVersion,
   };
+}
+
+/** 本場設定裡的輸贏附帶：類型只收獎勵或懲罰，文字最多 120 字（和後端檢查一致）。 */
+export function validateStake(settings = {}) {
+  const stake = normalStake(settings);
+  // 用字元數算（emoji 算一個字），和資料庫的 char_length 一致。
+  if (Array.from(stake.stake).length > 120)
+    throw new Error("輸贏附帶文字請在 120 字以內。");
+  return stake;
+}
+
+function normalStake(settings) {
+  return {
+    stakeType: settings.stakeType === "reward" ? "reward" : "penalty",
+    stake: String(settings.stake ?? ""),
+  };
+}
+
+/**
+ * 這一輪要顯示的輸贏附帶：場次有存就用場次的（每台裝置一致）；
+ * 舊場次或後端還沒更新時沒有這兩個欄位，退回這台裝置記住的設定。
+ */
+export function sessionStake(session, fallback) {
+  if (typeof session?.stakeType === "string") return normalStake(session);
+  return fallback;
 }
 
 /**
