@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <!--
-  最後更新：2026-12-17 01:25 台北時間
+  最後更新：2026-12-17 20:35 台北時間
   誰幫忙的：OpenBot／Claude
-  修改摘要：拿掉上下捲動留白，改成一打開就置中，用 ↑↓ 鍵移動整個畫面、Home 回正中（照現場投票的做法），控制台也能拉
+  修改摘要：翻牌動畫改成控制台可開關（預設關，牌直接出現）
 -->
 <html lang="zh-Hant">
 <head>
@@ -181,7 +181,7 @@ body.s-green #cardbox svg { filter: drop-shadow(0 0 3vh rgba(60, 255, 140, .55))
   transform: translateX(-50%);
   width: 340px;
   max-width: calc(100vw - 24px);
-  max-height: calc(100vh - 24px);
+  max-height: calc(100vh - 68px);   /* 面板底部離畫面 56px，上方再留 12px，標題才不會被切到 */
   overflow-y: auto;
   box-sizing: border-box;
   background: #161616;
@@ -205,7 +205,7 @@ body.s-green #cardbox svg { filter: drop-shadow(0 0 3vh rgba(60, 255, 140, .55))
   cursor: pointer;
 }
 .btn-group button.on { background: #f9f5ea; color: #111; border-color: #f9f5ea; }
-#test-btns button { font-family: inherit; }
+#test-btns button, #anim-btns button { font-family: inherit; }
 .prow { display: flex; align-items: center; gap: 10px; margin: 12px 0; }
 .gname { width: 42px; flex: 0 0 auto; }
 .prow input[type=range] { flex: 1; accent-color: #c0392b; }
@@ -259,6 +259,11 @@ body.s-green #cardbox svg { filter: drop-shadow(0 0 3vh rgba(60, 255, 140, .55))
     <button data-f="kai" style="font-family:'LXGW WenKai TC','Kaiti TC','BiauKai',serif">楷書</button>
     <button data-f="ming" style="font-family:'Noto Serif TC','Songti TC',serif">明體</button>
   </div>
+  <div class="psec">翻牌動畫</div>
+  <div class="btn-group" id="anim-btns">
+    <button data-v="1">開</button>
+    <button data-v="0">關</button>
+  </div>
   <div class="psec">畫面上下位置</div>
   <div class="prow"><span class="gname">位置</span><input type="range" id="offset" min="-80" max="80" step="1"><span class="gpct" id="offset-val"></span></div>
   <div class="psec">音效</div>
@@ -272,7 +277,7 @@ body.s-green #cardbox svg { filter: drop-shadow(0 0 3vh rgba(60, 255, 140, .55))
     <button id="panel-reset">恢復預設</button>
     <button id="panel-close">關閉</button>
   </div>
-  <div id="panel-note">每一輪是一副洗好的 52 張牌（每個數字 4 張），翻完或進下一輪才換新的一副。畫面上只有撲克牌，不顯示喊到的數字；網頁會自己從 1 數到 13 再回到 1（A＝1、J＝11、Q＝12、K＝13），對上時下方小字會提醒，但要按 Enter 才會亮紅燈（畫面四周透紅光，背景仍是黑的）。「心跳」是每分鐘跳幾下。所有設定都會自動記住。畫面一打開就在正中間，用鍵盤 ↑↓ 把整個畫面往上／往下移（按住可以連續移動），Home 回到正中，位置也會記住。面板開啟時快捷鍵暫停作用，可改拉這裡的「位置」。</div>
+  <div id="panel-note">每一輪是一副洗好的 52 張牌（每個數字 4 張），翻完或進下一輪才換新的一副。畫面上只有撲克牌，不顯示喊到的數字；網頁會自己從 1 數到 13 再回到 1（A＝1、J＝11、Q＝12、K＝13），對上時下方小字會提醒，但要按 Enter 才會亮紅燈（畫面四周透紅光，背景仍是黑的）。「翻牌動畫」開的時候，每翻一張牌會彈一下出現；關的時候直接換牌。「心跳」是每分鐘跳幾下。所有設定都會自動記住。畫面一打開就在正中間，用鍵盤 ↑↓ 把整個畫面往上／往下移（按住可以連續移動），Home 回到正中，位置也會記住。面板開啟時快捷鍵暫停作用，可改拉這裡的「位置」。</div>
 </div>
 
 <script>
@@ -282,7 +287,7 @@ const FONTS = {
   kai:  { stack: 'LXGW WenKai TC, Kaiti TC, BiauKai, DFKai-SB, KaiTi, serif', weight: 700 },
   ming: { stack: 'Noto Serif TC, Songti TC, PMingLiU, serif', weight: 900 }
 };
-const DEFAULTS = { font: 'hei', vol: 80, bpm: 110, offset: 0 };
+const DEFAULTS = { font: 'hei', vol: 80, bpm: 110, offset: 0, flipAnim: 0 };
 function loadNum(key, min, max, dflt) {
   let v = NaN;
   try { v = parseInt(localStorage.getItem(key), 10); } catch (e) {}
@@ -295,6 +300,7 @@ if (!FONTS[fontKey]) fontKey = DEFAULTS.font;
 let vol = loadNum('heart-vol', 0, 100, DEFAULTS.vol);
 let bpm = loadNum('heart-bpm', 60, 160, DEFAULTS.bpm);
 let offset = loadNum('heart-offset', -80, 80, DEFAULTS.offset);
+let flipAnim = loadNum('heart-flip-anim', 0, 1, DEFAULTS.flipAnim);   /* 翻牌時牌要不要彈出來：1 開、0 關 */
 
 /* ===== 撲克牌資料 ===== */
 const IV = '#f9f5ea', RED = '#c0392b', BLK = '#1b1b1f', NB = '#1a3a6b';
@@ -561,7 +567,7 @@ function onFlip() {
   pos++;
   state = pos >= deck.length ? 'empty' : 'playing';
   render();
-  popIn(cardbox, reading);
+  if (flipAnim) popIn(cardbox);   /* 控制台「翻牌動畫」關掉時，牌直接換上 */
 }
 
 function nextRound() {
@@ -570,7 +576,7 @@ function nextRound() {
   pos = 0;
   state = 'ready';
   render();
-  popIn(cardbox, reading);
+  if (flipAnim) popIn(cardbox, reading); else popIn(reading);
 }
 
 /* Enter：中了鎖定（紅燈）→ 任務完成（綠燈）→ 下一輪 */
@@ -674,6 +680,7 @@ function refreshPanel() {
   document.getElementById('vol-val').textContent = vol === 0 ? '靜音' : vol + '%';
   document.getElementById('bpm').value = bpm;
   document.getElementById('bpm-val').textContent = bpm + ' 下／分';
+  document.querySelectorAll('#anim-btns button').forEach(b => b.classList.toggle('on', +b.dataset.v === flipAnim));
   document.getElementById('offset').value = offset;
   document.getElementById('offset-val').textContent = offset === 0 ? '正中' : (offset < 0 ? '往上 ' + (-offset) : '往下 ' + offset);
 }
@@ -693,6 +700,10 @@ document.getElementById('vol').addEventListener('input', e => {
   save('heart-vol', vol);
   applyVol();
   refreshPanel();
+});
+document.getElementById('anim-btns').addEventListener('click', e => {
+  const v = e.target.dataset ? e.target.dataset.v : null;
+  if (v === '0' || v === '1') { flipAnim = +v; save('heart-flip-anim', flipAnim); refreshPanel(); }
 });
 document.getElementById('offset').addEventListener('input', e => {
   setOffset(parseInt(e.target.value, 10));
@@ -717,6 +728,7 @@ document.getElementById('panel-close').addEventListener('click', () => {
 document.getElementById('panel-reset').addEventListener('click', () => {
   fontKey = DEFAULTS.font; vol = DEFAULTS.vol; bpm = DEFAULTS.bpm;
   save('heart-font', fontKey); save('heart-vol', vol); save('heart-bpm', bpm);
+  flipAnim = DEFAULTS.flipAnim; save('heart-flip-anim', flipAnim);
   setOffset(DEFAULTS.offset);
   applyVol();
   applyFont();
