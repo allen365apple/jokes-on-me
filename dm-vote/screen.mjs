@@ -1,6 +1,6 @@
-// 最後更新：2026-12-17 22:30（台北）
+// 最後更新：2026-12-18 00:10（台北）
 // 誰幫忙的：OpenBot／Claude
-// 修改摘要：Q12、Q13 沒人全對時第一名改成答對最多格的人；「重度笑欸」改成「重度笑ㄟ」
+// 修改摘要：兩格以上的題目沒人全對時，第一名改成答對最多格的人並標出幾格
 import { code, isRehearsal, sb, rpc, watchSession, store, $, $$, esc, secs, splitTitle, pickText } from "./shared.mjs?v=2";
 
 const KEY_STORE = `dmv:${code}:key`;
@@ -267,7 +267,7 @@ function paintMarks(name) {
   box.innerHTML = html;
 }
 
-// 三格以上的題目沒人全對時，第一名是「答對最多格」的人：多寫一句答對幾格
+// 兩格以上的題目沒人全對時，第一名是「答對最多格」的人：多寫一句答對幾格
 const partOf = (r) => (r.best !== null && r.best !== undefined && r.best < r.total ? `答對 ${r.best}／${r.total} 格・` : "");
 const winLabel = (r) => (partOf(r) ? `答對最多（${r.best}／${r.total} 格）` : "答對");
 

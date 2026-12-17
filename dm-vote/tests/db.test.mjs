@@ -1,6 +1,6 @@
-// 最後更新：2026-12-17 22:20（台北）
+// 最後更新：2026-12-18 00:10（台北）
 // 誰幫忙的：OpenBot／Claude
-// 修改摘要：加上 Q12、Q13「答對最多格的人贏，同格數比速度」的測試
+// 修改摘要：兩格以上的題目（Q1、Q4、Q5、Q12、Q13）都測「答對最多格的人贏，同格數比速度」
 //
 // 不連網、不碰正式資料庫。執行：npm test
 import test from "node:test";
@@ -244,7 +244,7 @@ test("整場流程", { skip: !(existsSync(seedPath) && existsSync(keysPath)) && 
   });
 });
 
-test("Q12、Q13 答對最多格的人贏，同格數比速度", { skip: !(existsSync(seedPath) && existsSync(keysPath)) && "沒有題庫與密碼檔（*.private.*）" }, async () => {
+test("兩格以上的題目：答對最多格的人贏，同格數比速度", { skip: !(existsSync(seedPath) && existsSync(keysPath)) && "沒有題庫與密碼檔（*.private.*）" }, async () => {
   const { call } = await boot();
   const J = (v) => JSON.stringify(v);
   const ps = [];
@@ -277,14 +277,26 @@ test("Q12、Q13 答對最多格的人贏，同格數比速度", { skip: !(exists
   assert.deepEqual(res.winners.map((w) => w.name), ["兩格快"]);
   assert.equal(res.best, 3);
 
-  // Q1（兩格）還是要全對
+  // Q1（兩格，正解 0,2）：沒人全對時，對 1 格的人贏
   await call("dmv_host_goto", CODE, KEY, "open", 0);
-  await call("dmv_submit", ps[0].id, 0, J([0, 1]));
+  await call("dmv_submit", ps[0].id, 0, J([0, 1]));          // 1 格
+  await call("dmv_submit", ps[3].id, 0, J([1, 1]));          // 0 格
   await call("dmv_host_advance", CODE, KEY, "open", 0);
   res = await call("dmv_result", CODE, 0);
-  assert.equal(res.winners.length, 0);
-  assert.equal(res.best, null);
-  assert.equal((await call("dmv_state", CODE, ps[0].id)).reveal.hits, null);
+  assert.deepEqual(res.winners.map((w) => w.name), ["一格"]);
+  assert.deepEqual([res.total, res.best], [2, 1]);
+  assert.equal((await call("dmv_state", CODE, ps[0].id)).reveal.hits, 1);
+
+  // 單格題（Q2）與數字題（Q14）不算格數
+  await call("dmv_host_goto", CODE, KEY, "open", 1);
+  await call("dmv_submit", ps[0].id, 1, J([0]));
+  await call("dmv_host_advance", CODE, KEY, "open", 1);
+  res = await call("dmv_result", CODE, 1);
+  assert.deepEqual([res.winners.length, res.best], [0, null]);
+  await call("dmv_host_goto", CODE, KEY, "open", 13);
+  await call("dmv_submit", ps[0].id, 13, J([300, 1]));
+  await call("dmv_host_advance", CODE, KEY, "open", 13);
+  assert.equal((await call("dmv_result", CODE, 13)).best, null);
 });
 
 test("修改題目頁", { skip: !(existsSync(seedPath) && existsSync(keysPath) && keys.EDIT_TOKEN) && "沒有題庫、密碼檔或 EDIT_TOKEN" }, async (t) => {

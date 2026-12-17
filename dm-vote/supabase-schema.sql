@@ -1,6 +1,6 @@
--- 最後更新：2026-12-17 22:20（台北）
+-- 最後更新：2026-12-18 00:10（台北）
 -- 誰幫忙的：OpenBot／Claude
--- 修改摘要：三格以上的題目（Q12、Q13）改成答對最多格的人贏，同格數比速度
+-- 修改摘要：兩格以上的題目（Q1、Q4、Q5、Q12、Q13）都改成答對最多格的人贏，同格數比速度
 --
 -- ═══════════════════════════════════════════════════════════
 -- 看我私訊現場投票 — 資料庫建置（可公開，不含任何秘密）
@@ -67,7 +67,7 @@ create table if not exists dmv_answers (
   elapsed_ms   int  not null,                        -- 從開放作答到送出，以伺服器時間計
   is_correct   boolean not null,                     -- 每一格都完全正確
   err          numeric,                              -- 數字題：與正解的差距總和；其他題為 null
-  hits         int,                                  -- 三格以上的題目：答對幾格；其他題為 null
+  hits         int,                                  -- 兩格以上的題目：答對幾格；其他題為 null
   submitted_at timestamptz not null default now(),
   primary key (session_id, qindex, player_id)
 );
@@ -167,12 +167,12 @@ returns int language sql immutable as $$
   from jsonb_array_elements(p_parts) with ordinality as x(p, o)
 $$;
 
--- 答對幾格：只用在三格以上、沒有數字格的題目（Q12、Q13），其他題回傳 null
+-- 答對幾格：只用在兩格以上、沒有數字格的題目（Q1、Q4、Q5、Q12、Q13），其他題回傳 null
 create or replace function dmv_hits(p_parts jsonb, p_answers jsonb, p_picks jsonb)
 returns int language plpgsql immutable as $$
 declare i int; part jsonb; n int := 0;
 begin
-  if dmv_total(p_parts, p_answers) < 3
+  if dmv_total(p_parts, p_answers) < 2
      or exists (select 1 from jsonb_array_elements(p_parts) p where p->>'kind' = 'number') then
     return null;
   end if;
@@ -189,7 +189,7 @@ begin
 end $$;
 
 -- 每筆作答算不算「答對」：一般題＝全對；數字題＝全場最接近（同差距都算）；
--- 三格以上的題目＝答對最多格的人（至少一格，同格數都算，名次再比速度）
+-- 兩格以上的題目＝答對最多格的人（至少一格，同格數都算，名次再比速度）
 create or replace function dmv_scored(p_sid uuid)
 returns table (qindex int, player_id uuid, elapsed_ms int, win boolean, err numeric, picks jsonb)
 language sql stable security definer set search_path = public as $$

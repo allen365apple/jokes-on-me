@@ -1,6 +1,6 @@
-// 最後更新：2026-12-17 22:30（台北）
+// 最後更新：2026-12-18 00:10（台北）
 // 誰幫忙的：OpenBot／Claude
-// 修改摘要：Q12、Q13 公布時顯示答對幾格（答對最多也算贏）；「重度笑欸」改成「重度笑ㄟ」
+// 修改摘要：兩格以上的題目（Q1、Q4、Q5、Q12、Q13）公布時顯示答對幾格（答對最多也算贏）
 import { code, isRehearsal, rpc, watchSession, store, $, $$, esc, secs, avatarFor, splitTitle, pickText, partRight } from "./shared.mjs?v=2";
 
 const app = $("#app"), dock = $("#dock"), sendBtn = $("#send"), dockHint = $("#dock-hint");
@@ -175,7 +175,7 @@ function sentView() {
 
 function revealView() {
   const q = st.question, r = st.reveal, numeric = q.parts.some((p) => p.kind === "number");
-  // 三格以上的題目（Q12、Q13）：答對最多格的人贏，同格數比速度
+  // 兩格以上的題目（Q1、Q4、Q5、Q12、Q13）：答對最多格的人贏，同格數比速度
   const partial = r.hits !== null && r.hits !== undefined;
   let banner;
   if (!st.my) banner = `<div class="card none"><h2>這題沒作答</h2><p>下一題要快一點！</p></div>`;
