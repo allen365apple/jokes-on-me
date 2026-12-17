@@ -1,7 +1,7 @@
 /*
-  最後更新：2026-12-17 04:09（台北）
+  最後更新：2026-12-17 21:04（台北）
   誰幫忙的：OpenBot／Claude
-  修改摘要：控制台依資訊層級重新整理：上方固定進度與上下一步、中間可收合分區、最下面小字放重置與快捷鍵
+  修改摘要：左上角第一名小字樣式（跟右上角已作答一樣）
 */
 :root {
   color-scheme: dark;
@@ -194,6 +194,8 @@ button:disabled { cursor: not-allowed; }
 }
 .badge b { color: var(--orange); font-size: 1.25em; }
 .badge span { color: #bbb; font-weight: 600; }
+/* 公布答案時左上角：這題第一名（樣式跟右上角「已作答」一樣） */
+.badge.winner { right: auto; left: 0.5em; }
 
 .panel {
   position: absolute; width: calc(var(--panel-w, 22) * 1em / var(--panel, 1.8)); max-height: 92%; overflow: hidden; align-content: start;
