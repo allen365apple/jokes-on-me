@@ -1,6 +1,6 @@
-# 最後更新：2026-12-17 04:05（台北）
+# 最後更新：2026-12-17 21:09（台北）
 # 誰幫忙的：OpenBot／Claude
-# 修改摘要：Q7 改成不畫螢光筆（標題橘字蓋上去反而不明顯）
+# 修改摘要：同一行左右靠很近的框合併成一個（簡報換成 PDF 匯出版後 Q11 被切成兩段）
 #
 # 用法：python3 tools/make-marks.py
 # 簡報重新匯出後要再跑一次。標題列（最上面那條）不算，只抓對話框裡的變化。
@@ -57,6 +57,22 @@ def regions(q_img, a_img):
                     break
             if merged:
                 break
+    # 同一行、左右只隔一點點的框也合併（避免一句話被切成兩段螢光）
+    merged = True
+    while merged:
+        merged = False
+        for i in range(len(boxes)):
+            for j in range(i + 1, len(boxes)):
+                a, b = boxes[i], boxes[j]
+                overlap = min(a[3], b[3]) - max(a[1], b[1])
+                gap = max(a[0], b[0]) - min(a[2], b[2])
+                if overlap > 0.6 * min(a[3] - a[1], b[3] - b[1]) and gap < 24:
+                    boxes[i] = [min(a[0], b[0]), min(a[1], b[1]), max(a[2], b[2]), max(a[3], b[3])]
+                    boxes.pop(j)
+                    merged = True
+                    break
+            if merged:
+                break
     out = []
     for x0, y0, x1, y1 in sorted(boxes, key=lambda b: (b[1], b[0])):
         x0, y0, x1, y1 = max(0, x0), max(TOP, y0), min(W, x1), min(H, y1)
@@ -76,6 +92,7 @@ MANUAL = {
     6: [0, 2, 3],         # 右上那塊是回覆摘要，不畫
     7: "none",            # 試過標題橘字，螢光蓋上去字反而不明顯，柏文決定不畫
     9: [0],               # 只留巧達左上「玩到底」
+    11: [0, 1, 2, 3, 5, 6, 7, 8, 9, 10],   # 第 5 個是「比較好」被往後推造成的雜訊，不畫
     12: "none",
     14: [0, 1],           # 只留總金額 300 與 999
     15: "none",

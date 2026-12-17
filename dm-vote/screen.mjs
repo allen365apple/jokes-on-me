@@ -1,6 +1,6 @@
-// 最後更新：2026-12-17 21:04（台北）
+// 最後更新：2026-12-17 21:11（台北）
 // 誰幫忙的：OpenBot／Claude
-// 修改摘要：公布答案時左上角一行小字顯示這題第一名（取代預設的名次小視窗）
+// 修改摘要：投影片換成 PDF 匯出的新圖，圖片網址加版本號
 import { code, isRehearsal, sb, rpc, watchSession, store, $, $$, esc, secs, splitTitle, pickText } from "./shared.mjs?v=2";
 
 const KEY_STORE = `dmv:${code}:key`;
@@ -72,7 +72,8 @@ $("#gate-form").addEventListener("submit", async (e) => {
 });
 
 // ── 啟動：預先載入所有圖、開始同步 ──────────────────────────
-const slideUrl = (name) => `./slides/${name}`;
+const SLIDES_V = "20261217";   // 投影片換新圖時改這裡，瀏覽器才不會沿用舊圖
+const slideUrl = (name) => `./slides/${name}?v=${SLIDES_V}`;
 
 function preload() {
   const names = ["cover.jpg", ...bank.flatMap((q) => [q.slide_q, q.slide_a])].filter(Boolean);

@@ -1,6 +1,6 @@
-// 最後更新：2026-12-17 03:46（台北）
+// 最後更新：2026-12-17 21:11（台北）
 // 誰幫忙的：OpenBot／Claude
-// 修改摘要：投影片點了在頁面裡全螢幕看大圖，點一下放大可拖曳、再點縮回，返回鍵關閉
+// 修改摘要：投影片圖片網址加版本號（換成 PDF 匯出的新圖）
 //
 // 網址要帶團隊專屬代碼：edit.html?t=代碼（代碼只放在不上傳的 keys.private.json）。
 // #edit＝填寫頁、#summary＝總表、沒有 #＝選名字。
@@ -68,7 +68,7 @@ function rightHtml(g) {
 // 題目投影片（只有題目頁，本來就公開在大螢幕上）；點圖開大圖
 function slideHtml(q, folded = false) {
   if (!q.slide || !/^[\w.-]+\.(jpe?g|png)$/i.test(q.slide)) return "";
-  const src = `./slides/${q.slide}`;
+  const src = `./slides/${q.slide}?v=20261217`;   // 投影片換新圖時改這裡
   const img = `<a class="e-slide" href="${src}" target="_blank" rel="noopener"><img src="${src}" loading="lazy" alt="Q${qno(q)} 題目投影片" /></a>`;
   return folded ? `<details class="e-slide-d"><summary>看題目投影片</summary>${img}</details>` : img;
 }
