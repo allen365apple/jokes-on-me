@@ -1,6 +1,6 @@
-// 最後更新：2026-12-17 21:11（台北）
+// 最後更新：2026-12-17 22:30（台北）
 // 誰幫忙的：OpenBot／Claude
-// 修改摘要：投影片換成 PDF 匯出的新圖，圖片網址加版本號
+// 修改摘要：Q12、Q13 沒人全對時第一名改成答對最多格的人；「重度笑欸」改成「重度笑ㄟ」
 import { code, isRehearsal, sb, rpc, watchSession, store, $, $$, esc, secs, splitTitle, pickText } from "./shared.mjs?v=2";
 
 const KEY_STORE = `dmv:${code}:key`;
@@ -267,6 +267,10 @@ function paintMarks(name) {
   box.innerHTML = html;
 }
 
+// 三格以上的題目沒人全對時，第一名是「答對最多格」的人：多寫一句答對幾格
+const partOf = (r) => (r.best !== null && r.best !== undefined && r.best < r.total ? `答對 ${r.best}／${r.total} 格・` : "");
+const winLabel = (r) => (partOf(r) ? `答對最多（${r.best}／${r.total} 格）` : "答對");
+
 // 公布答案時左上角一行小字：這題的第一名（猜數字題是最接近的人）
 function paintWinner() {
   const r = st.phase === "reveal" && prefs.showWinner ? results[st.qindex] : null;
@@ -276,7 +280,7 @@ function paintWinner() {
     const w = numeric ? r.closest[0] : r.winners[0];
     if (!w) html = `<span>這題沒有人答對</span>`;
     else if (numeric) html = `最接近 <b>${esc(w.name)}</b> <span>${Number(w.err) === 0 ? "完全猜中" : `差 ${Number(w.err)}`}</span>`;
-    else html = `第一名 <b>${esc(w.name)}</b> <span>${secs(w.ms)} 秒</span>`;
+    else html = `第一名 <b>${esc(w.name)}</b> <span>${partOf(r)}${secs(w.ms)} 秒</span>`;
   }
   winnerEl.hidden = !html;
   if (winnerEl.innerHTML !== html) winnerEl.innerHTML = html;
@@ -316,7 +320,7 @@ function miniHtml(r) {
   const list = numeric ? r.closest : r.winners;
   const rows = list.slice(0, 3).map((w, i) => `<li><i>${PLACES[i]}</i><span>${esc(w.name)}</span><small>${
     numeric ? (Number(w.err) === 0 ? "猜中" : `差 ${Number(w.err)}`) : `${secs(w.ms)} 秒`}</small></li>`).join("");
-  const foot = numeric ? `最接近答案的前三名・${r.answered} 人作答` : `答對 ${r.win_count} 人・${r.answered} 人作答`;
+  const foot = numeric ? `最接近答案的前三名・${r.answered} 人作答` : `${winLabel(r)} ${r.win_count} 人・${r.answered} 人作答`;
   const empty = r.answered ? (numeric ? "" : "沒有人答對") : "沒有人作答";
   const grips = ["nw", "ne", "sw", "se"].map((c) => `<span class="grip" data-corner="${c}"></span>`).join("");
   return `${rows ? `<ol>${rows}</ol>` : `<p class="empty">${empty}</p>`}<p class="foot">${foot}</p>${grips}`;
@@ -339,11 +343,11 @@ function panelHtml(r) {
   const rest = r.winners.slice(3), max = Number(prefs.maxNames);
   const hidden = r.win_count - 3 - Math.min(rest.length, max);
   const names = rest.slice(0, max).map((w) => `<span>${esc(w.name)}</span>`).join("") + (hidden > 0 ? `<span class="more">…還有 ${hidden} 人</span>` : "");
-  return `<h3>答對 <b>${r.win_count}</b> 人<span>共 ${r.answered} 人作答・最快前三名</span></h3><ol>${top}</ol>${names ? `<div class="names">${names}</div>` : ""}`;
+  return `<h3>${winLabel(r)} <b>${r.win_count}</b> 人<span>共 ${r.answered} 人作答・最快前三名</span></h3><ol>${top}</ol>${names ? `<div class="names">${names}</div>` : ""}`;
 }
 
 function finalHtml() {
-  const head = `<h2>誰才是真正的<b>重度笑欸</b>？</h2>`;
+  const head = `<h2>誰才是真正的<b>重度笑ㄟ</b>？</h2>`;
   if (!finalData) return `${head}<div class="board"><p class="empty">計算中⋯</p></div>`;
   if (!finalData.top.length) return `${head}<div class="board"><p class="empty">沒有人參加</p></div>`;
   const rows = finalData.top.slice(0, 10).map((p, i) =>

@@ -1,6 +1,6 @@
-// 最後更新：2026-12-17 01:17（台北）
+// 最後更新：2026-12-17 22:30（台北）
 // 誰幫忙的：OpenBot／Claude
-// 修改摘要：共用程式版本號加一，讓手機與大螢幕拿到新頭像
+// 修改摘要：Q12、Q13 公布時顯示答對幾格（答對最多也算贏）；「重度笑欸」改成「重度笑ㄟ」
 import { code, isRehearsal, rpc, watchSession, store, $, $$, esc, secs, avatarFor, splitTitle, pickText, partRight } from "./shared.mjs?v=2";
 
 const app = $("#app"), dock = $("#dock"), sendBtn = $("#send"), dockHint = $("#dock-hint");
@@ -68,7 +68,7 @@ function joinView() {
   return `<form id="join" class="p-center join" autocomplete="off">
     ${rehearsalTag()}
     <h1 class="hero">看我私訊投票</h1>
-    <p class="lead">從看笑成員 LINE 真實訊息大考驗，<br />誰才是真正的重度笑欸？</p>
+    <p class="lead">從看笑成員 LINE 真實訊息大考驗，<br />誰才是真正的重度笑ㄟ？</p>
     <label class="field"><span>${renaming ? "改個名字" : "你的名字"}</span>
       <input id="name" name="name" type="text" maxlength="10" enterkeyhint="done" placeholder="最多 10 個字"
              value="${esc(renaming ? st.me.name : store.get("dmv:lastname", ""))}" required /></label>
@@ -175,10 +175,15 @@ function sentView() {
 
 function revealView() {
   const q = st.question, r = st.reveal, numeric = q.parts.some((p) => p.kind === "number");
+  // 三格以上的題目（Q12、Q13）：答對最多格的人贏，同格數比速度
+  const partial = r.hits !== null && r.hits !== undefined;
   let banner;
   if (!st.my) banner = `<div class="card none"><h2>這題沒作答</h2><p>下一題要快一點！</p></div>`;
-  else if (r.win) banner = `<div class="card win"><h2>${numeric ? (Number(r.err) === 0 ? "完全猜中！" : "你最接近！") : "答對了！"}</h2>
-      <p>${r.rank ? `你是第 ${r.rank} 快的` : ""}${r.rank ? "・" : ""}${secs(st.my.elapsed_ms)} 秒</p></div>`;
+  else if (r.win) banner = `<div class="card win"><h2>${numeric ? (Number(r.err) === 0 ? "完全猜中！" : "你最接近！")
+        : partial && r.hits < r.total ? "答對最多！" : "答對了！"}</h2>
+      <p>${partial && r.hits < r.total ? `答對 ${r.hits}／${r.total} 格・` : ""}${r.rank ? `你是第 ${r.rank} 快的` : ""}${r.rank ? "・" : ""}${secs(st.my.elapsed_ms)} 秒</p></div>`;
+  else if (partial) banner = `<div class="card lose"><h2>${r.hits ? `答對 ${r.hits}／${r.total} 格` : "可惜沒中"}</h2>
+      <p>${r.best ? `最多答對 ${r.best} 格，有 ${r.win_count} 人` : "這題沒有人答對"}</p></div>`;
   else banner = `<div class="card lose"><h2>${numeric ? `差了 ${Number(r.err)}` : "可惜沒中"}</h2>
       <p>${numeric ? "有人比你更接近" : `這題有 ${r.win_count} 人答對`}</p></div>`;
   const rows = q.parts.map((p, i) => {
@@ -208,7 +213,7 @@ function finalView() {
     <p class="big-emoji" aria-hidden="true">🏁</p>
     <h1>全部結束！</h1>
     ${f ? `<div class="card win"><h2>第 ${f.rank} 名</h2><p>答對 ${f.correct}／${st.question_count} 題・共 ${f.players} 人</p></div>` : ""}
-    <p class="lead">${f && Number(f.rank) === 1 ? "你就是真正的重度笑欸！" : "謝謝你一起玩，請看大螢幕的總排行。"}</p>
+    <p class="lead">${f && Number(f.rank) === 1 ? "你就是真正的重度笑ㄟ！" : "謝謝你一起玩，請看大螢幕的總排行。"}</p>
   </div>`;
 }
 

@@ -1,6 +1,6 @@
-// 最後更新：2026-12-17 20:59（台北）
+// 最後更新：2026-12-17 22:40（台北）
 // 誰幫忙的：OpenBot／Claude
-// 修改摘要：名次小視窗改成預設關閉，測試時先打開再檢查
+// 修改摘要：Q13 加測「答對最多格的人贏」的手機與大螢幕畫面
 //
 // 用法：先 npm start，再 node tools/browser-check.mjs [截圖資料夾]
 // 只會動排練場 DMTEST，跑完會重置。需要主機上有 Chromium。
@@ -139,7 +139,13 @@ await step(); await screen.waitForSelector("#panel:not([hidden])"); await shot(s
 
 // ── Q13 三格各選一位 ──
 await jump(12);
-await pick(A, 0, 1); await pick(A, 1, 3); await pick(A, 2, 5); await shot(A, "p12-q13-three"); await send(A);
+await pick(A, 0, 1); await pick(A, 1, 3); await pick(A, 2, 0); await shot(A, "p12-q13-three"); await send(A);   // 答對 2 格
+await pick(B, 0, 1); await pick(B, 1, 0); await pick(B, 2, 0); await send(B);                                      // 答對 1 格
+await step(); await screen.waitForSelector("#winner:not([hidden])");
+assert.match(await screen.textContent("#winner"), /答對 2／3 格/, "沒人全對時，第一名是答對最多格的人");
+await shot(screen, "s05b-q13-partial");
+await waitView(A, "reveal"); assert.match(await A.textContent(".card.win"), /答對最多.*2／3/s); await shot(A, "p12b-q13-most");
+await waitView(B, "reveal"); assert.match(await B.textContent(".card.lose"), /答對 1／3 格/); await shot(B, "p12c-q13-one");
 
 // ── Q14 猜金額 ──
 await jump(13);

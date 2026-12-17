@@ -1,6 +1,6 @@
--- 最後更新：2026-12-17 03:35（台北）
+-- 最後更新：2026-12-17 22:20（台北）
 -- 誰幫忙的：OpenBot／Claude
--- 修改摘要：修改題目頁多回傳題目投影片；Q12 改成請大家發明「沒叫過的暱稱」
+-- 修改摘要：三格以上的題目（Q12、Q13）改成答對最多格的人贏，同格數比速度
 --
 -- ═══════════════════════════════════════════════════════════
 -- 看我私訊現場投票 — 資料庫建置（可公開，不含任何秘密）
@@ -67,9 +67,12 @@ create table if not exists dmv_answers (
   elapsed_ms   int  not null,                        -- 從開放作答到送出，以伺服器時間計
   is_correct   boolean not null,                     -- 每一格都完全正確
   err          numeric,                              -- 數字題：與正解的差距總和；其他題為 null
+  hits         int,                                  -- 三格以上的題目：答對幾格；其他題為 null
   submitted_at timestamptz not null default now(),
   primary key (session_id, qindex, player_id)
 );
+
+alter table dmv_answers add column if not exists hits int;   -- 舊資料庫補欄位
 
 -- ── 權限：只有場次與人數可以直接讀，其餘一律走函式 ───────────
 alter table dmv_sessions  enable row level security;
@@ -157,13 +160,43 @@ begin
   end loop;
 end $$;
 
--- 每筆作答算不算「答對」：一般題＝全對；數字題＝全場最接近（同差距都算）
+-- 一題總共有幾格（多選題每個正解算一格）
+create or replace function dmv_total(p_parts jsonb, p_answers jsonb)
+returns int language sql immutable as $$
+  select coalesce(sum(case when p->>'kind' = 'multi' then jsonb_array_length(p_answers -> (o - 1)::int) else 1 end), 0)::int
+  from jsonb_array_elements(p_parts) with ordinality as x(p, o)
+$$;
+
+-- 答對幾格：只用在三格以上、沒有數字格的題目（Q12、Q13），其他題回傳 null
+create or replace function dmv_hits(p_parts jsonb, p_answers jsonb, p_picks jsonb)
+returns int language plpgsql immutable as $$
+declare i int; part jsonb; n int := 0;
+begin
+  if dmv_total(p_parts, p_answers) < 3
+     or exists (select 1 from jsonb_array_elements(p_parts) p where p->>'kind' = 'number') then
+    return null;
+  end if;
+  for i in 0 .. jsonb_array_length(p_parts) - 1 loop
+    part := p_parts -> i;
+    if part->>'kind' = 'choice' then
+      if (p_picks -> i)::text = (p_answers -> i)::text then n := n + 1; end if;
+    else
+      n := n + (select count(*) from jsonb_array_elements(p_picks -> i) x
+                where x in (select y from jsonb_array_elements(p_answers -> i) y))::int;
+    end if;
+  end loop;
+  return n;
+end $$;
+
+-- 每筆作答算不算「答對」：一般題＝全對；數字題＝全場最接近（同差距都算）；
+-- 三格以上的題目＝答對最多格的人（至少一格，同格數都算，名次再比速度）
 create or replace function dmv_scored(p_sid uuid)
 returns table (qindex int, player_id uuid, elapsed_ms int, win boolean, err numeric, picks jsonb)
 language sql stable security definer set search_path = public as $$
   select a.qindex, a.player_id, a.elapsed_ms,
-         case when a.err is null then a.is_correct
-              else a.err = min(a.err) over (partition by a.qindex) end,
+         case when a.err is not null then a.err = min(a.err) over (partition by a.qindex)
+              when a.hits is not null then a.hits > 0 and a.hits = max(a.hits) over (partition by a.qindex)
+              else a.is_correct end,
          a.err, a.picks
   from dmv_answers a where a.session_id = p_sid
 $$;
@@ -264,7 +297,10 @@ begin
                    select sc.player_id, row_number() over (order by sc.elapsed_ms) as rk
                    from dmv_scored(s.id) sc where sc.qindex = s.qindex and sc.win) x
                  where x.player_id = p_player),
-        'win_count', (select count(*) from dmv_scored(s.id) sc where sc.qindex = s.qindex and sc.win)));
+        'win_count', (select count(*) from dmv_scored(s.id) sc where sc.qindex = s.qindex and sc.win),
+        'total', dmv_total(q.parts, q.answers),
+        'hits', (select x.hits from dmv_answers x where x.session_id = s.id and x.qindex = s.qindex and x.player_id = p_player),
+        'best', (select max(x.hits) from dmv_answers x where x.session_id = s.id and x.qindex = s.qindex)));
       r := r || jsonb_build_object('board', dmv_board(s.id, s.qindex, p_player));
     end if;
   end if;
@@ -336,8 +372,8 @@ begin
   select g.ok, g.err into v_ok, v_err from dmv_grade(q.parts, q.answers, p_picks) g;
   v_ms := greatest(0, (extract(epoch from (now() - (s.opened ->> p_qindex::text)::timestamptz)) * 1000)::int);
 
-  insert into dmv_answers (session_id, qindex, player_id, picks, elapsed_ms, is_correct, err)
-  values (v_sid, p_qindex, p_player, p_picks, v_ms, v_ok, v_err)
+  insert into dmv_answers (session_id, qindex, player_id, picks, elapsed_ms, is_correct, err, hits)
+  values (v_sid, p_qindex, p_player, p_picks, v_ms, v_ok, v_err, dmv_hits(q.parts, q.answers, p_picks))
   on conflict do nothing;
   get diagnostics v_rows = row_count;
   if v_rows = 0 then raise exception '你已經送出答案了'; end if;
@@ -365,6 +401,8 @@ begin
     'qindex', p_qindex, 'title', q.title, 'parts', q.parts, 'answers', q.answers,
     'answered', (select count(*) from dmv_answers where session_id = s.id and qindex = p_qindex),
     'win_count', (select count(*) from dmv_scored(s.id) sc where sc.qindex = p_qindex and sc.win),
+    'total', dmv_total(q.parts, q.answers),
+    'best', (select max(hits) from dmv_answers where session_id = s.id and qindex = p_qindex),
     'winners', coalesce((
       select jsonb_agg(jsonb_build_object('name', x.name, 'ms', x.elapsed_ms) order by x.elapsed_ms)
       from (select p.name, sc.elapsed_ms from dmv_scored(s.id) sc join dmv_players p on p.id = sc.player_id
@@ -553,6 +591,8 @@ revoke execute on function dmv_board(uuid, int, uuid) from public, anon, authent
 revoke execute on function dmv_set_phase(uuid, text, int) from public, anon, authenticated;
 revoke execute on function dmv_sid(text) from public, anon, authenticated;
 revoke execute on function dmv_grade(jsonb, jsonb, jsonb) from public, anon, authenticated;
+revoke execute on function dmv_total(jsonb, jsonb) from public, anon, authenticated;
+revoke execute on function dmv_hits(jsonb, jsonb, jsonb) from public, anon, authenticated;
 revoke execute on function dmv_check_picks(jsonb, jsonb) from public, anon, authenticated;
 
 -- ═══════════════════════════════════════════════════════════
