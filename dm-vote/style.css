@@ -1,7 +1,7 @@
 /*
-  最後更新：2026-12-18 21:20（台北）
+  最後更新：2026-12-18 21:54（台北）
   誰幫忙的：OpenBot／Claude
-  修改摘要：進場畫面：中間標題＋LINE 說明，已進場人數移到兩個 QR 下方
+  修改摘要：點畫面／滑動翻頁的箭頭提示；畫面不再被手機手勢捲動或放大
 */
 :root {
   color-scheme: dark;
@@ -143,7 +143,12 @@ button:disabled { cursor: not-allowed; }
 /* ═══════════ 大螢幕 ═══════════ */
 .screen { height: 100vh; overflow: hidden; cursor: default; }
 .screen.idle { cursor: none; }
-#viewport { position: fixed; inset: 0; display: grid; place-items: center; overflow: hidden; }
+#viewport { position: fixed; inset: 0; display: grid; place-items: center; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+/* 點畫面翻頁時，在那一側閃一下箭頭 */
+.tap-arrow { position: fixed; top: 50%; z-index: 15; font-size: 120px; font-weight: 300; line-height: 1; color: rgba(255,255,255,0.75); pointer-events: none; opacity: 0; transform: translateY(-50%); }
+.tap-arrow[data-side="l"] { left: 3vw; } .tap-arrow[data-side="r"] { right: 3vw; }
+.tap-arrow.on { animation: tap-flash 0.45s ease-out; }
+@keyframes tap-flash { from { opacity: 1; } to { opacity: 0; } }
 /* 舞台固定 16:9；所有疊在上面的字都用 em，會跟著舞台一起縮放 */
 #stage {
   position: relative; width: min(100vw, 177.7778vh); aspect-ratio: 16 / 9; overflow: hidden; background: #000;

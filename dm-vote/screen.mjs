@@ -1,6 +1,6 @@
-// 最後更新：2026-12-18 21:34（台北）
+// 最後更新：2026-12-18 21:54（台北）
 // 誰幫忙的：OpenBot／Claude
-// 修改摘要：投影片預先載入失敗時自動重試，還是失敗才顯示紅字並寫出是哪幾題
+// 修改摘要：點畫面左半邊／右半邊翻上一步／下一步，手機往左滑下一步、往右滑上一步
 import { code, isRehearsal, sb, rpc, watchSession, store, $, $$, esc, secs, splitTitle, pickText } from "./shared.mjs?v=2";
 
 const KEY_STORE = `dmv:${code}:key`;
@@ -369,7 +369,7 @@ function stepLabel() {
 }
 
 function hud() {
-  const parts = [isRehearsal ? `排練場 ${code}` : "", stepLabel(), "空白鍵 下一步・← 上一步・F 全螢幕・C 控制台・H 名單・[ ] 小視窗大小"];
+  const parts = [isRehearsal ? `排練場 ${code}` : "", stepLabel(), "空白鍵／點右半邊 下一步・← ／點左半邊 上一步・F 全螢幕・C 控制台・H 名單・[ ] 小視窗大小"];
   if (loaded.total && loaded.done + loaded.failed < loaded.total) parts.push(`投影片載入中 ${loaded.done}／${loaded.total}`);
   else if (loaded.total) parts.push(loaded.failed ? `<span class="warn">投影片載入失敗：${loaded.bad.join("、")}（重新整理再試）</span>` : `投影片 ${loaded.done} 張已載入`);
   if (!online) parts.push(`<span class="warn">連線中斷，重試中</span>`);
@@ -427,6 +427,31 @@ addEventListener("keydown", (e) => {
   if (!map[k]) return;
   e.preventDefault();
   if (!e.repeat) map[k]();
+});
+
+// 點畫面或滑動翻頁：點左半邊＝上一步、右半邊＝下一步；手指往左滑＝下一步、往右滑＝上一步。
+// 點到控制台、右上角小視窗、左下角按鈕時不翻頁。
+let tap = null;
+const tapArrow = document.createElement("div");
+tapArrow.className = "tap-arrow";
+document.body.append(tapArrow);
+function flashArrow(dir) {
+  tapArrow.textContent = dir > 0 ? "›" : "‹";
+  tapArrow.dataset.side = dir > 0 ? "r" : "l";
+  tapArrow.classList.remove("on"); void tapArrow.offsetWidth; tapArrow.classList.add("on");
+}
+function go(dir) { if (busy) return; flashArrow(dir); (dir > 0 ? next : back)(); }
+$("#viewport").addEventListener("pointerdown", (e) => {
+  if (!e.isPrimary || e.button > 0 || consoleOpen || !$("#gate").hidden || e.target.closest("#panel")) { tap = null; return; }
+  tap = { x: e.clientX, y: e.clientY, t: performance.now(), id: e.pointerId };
+});
+$("#viewport").addEventListener("pointercancel", () => { tap = null; });
+$("#viewport").addEventListener("pointerup", (e) => {
+  if (!tap || e.pointerId !== tap.id) return;
+  const dx = e.clientX - tap.x, dy = e.clientY - tap.y, ms = performance.now() - tap.t;
+  tap = null;
+  if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) return go(dx < 0 ? 1 : -1);   // 滑動
+  if (Math.hypot(dx, dy) < 12 && ms < 700) go(e.clientX < innerWidth / 2 ? -1 : 1);        // 點一下
 });
 
 // 滑鼠停 3 秒就把游標和角落的小字藏起來
