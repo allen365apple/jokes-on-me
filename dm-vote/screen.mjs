@@ -1,6 +1,7 @@
-// 最後更新：2026-12-18 22:04（台北）
+// 最後更新：2026-12-18 22:09（台北）
 // 誰幫忙的：OpenBot／Claude
-// 修改摘要：進場畫面兩個 QR 預設縮到約畫面高度 1/3，可以直接拖四個角縮放
+// 修改摘要：拿掉控台密碼：打開大螢幕直接自動登入
+import { CONFIG } from "./config.mjs?v=2";   // 加版本號，瀏覽器才不會沿用沒有 hostKey 的舊檔
 import { code, isRehearsal, sb, rpc, watchSession, store, $, $$, esc, secs, splitTitle, pickText } from "./shared.mjs?v=2";
 
 const KEY_STORE = `dmv:${code}:key`;
@@ -51,7 +52,7 @@ async function enter(candidate) {
 
 async function boot() {
   applyPrefs();
-  const candidate = takeKeyFromUrl() || store.get(KEY_STORE);
+  const candidate = takeKeyFromUrl() || CONFIG.hostKey || store.get(KEY_STORE);   // 不用密碼：直接用公開的 hostKey
   if (candidate) {
     try { await enter(candidate); } catch (e) { showGate(e.message); return; }
     start();
@@ -641,11 +642,10 @@ function buildConsole() {
     `)}
 
     <div class="c-foot">
-      <p class="c-foot-title">重置與帳號</p>
+      <p class="c-foot-title">重置</p>
       <div class="c-btns">
         <button id="c-reset-keep" class="danger">清掉作答（觀眾留著）</button>
         <button id="c-reset-all" class="danger">全部清空重來</button>
-        <button id="c-logout" class="c-link">登出這台電腦的控台</button>
       </div>
       <p class="c-keys">快捷鍵：空白鍵／→ 下一步・← 上一步・F 全螢幕・C 控制台・H 名次・[ ] 小視窗大小・↑ ↓ 位置</p>
     </div>`;

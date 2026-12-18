@@ -1,7 +1,7 @@
 /*
-  最後更新：2026-12-18 22:04（台北）
+  最後更新：2026-12-18 22:09（台北）
   誰幫忙的：OpenBot／Claude
-  修改摘要：進場畫面 QR 四個角可以拖曳縮放
+  修改摘要：進場畫面「已進場 N 人」縮小
 */
 :root {
   color-scheme: dark;
@@ -194,8 +194,8 @@ button:disabled { cursor: not-allowed; }
 .lobby .step b { color: var(--orange); }
 .lobby .foot { grid-area: foot; align-self: center; display: grid; justify-items: center; gap: 0.8em; }
 .lobby .count { display: flex; align-items: baseline; gap: 0.35em; font-weight: 900; font-variant-numeric: tabular-nums; }
-.lobby .count span { font-size: 7em; line-height: 1; color: var(--orange); }
-.lobby .count small { font-size: 2.4em; color: #fff; }
+.lobby .count span { font-size: 4.4em; line-height: 1; color: var(--orange); }
+.lobby .count small { font-size: 1.7em; color: #fff; }
 .lobby .url { font-size: 1.1em; color: var(--muted); font-weight: 600; word-break: break-all; }
 .qr-box { width: calc(var(--qr, 19) * 1em); aspect-ratio: 1; padding: 1.2em; border-radius: 2.2em; background: #fff; }
 .qr-box svg { display: block; width: 100%; height: 100%; }
