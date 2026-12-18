@@ -1,7 +1,7 @@
 /*
-  最後更新：2026-12-18 22:09（台北）
+  最後更新：2026-12-18 22:13（台北）
   誰幫忙的：OpenBot／Claude
-  修改摘要：進場畫面「已進場 N 人」縮小
+  修改摘要：已進場人數跟著 QR 大小等比例縮放
 */
 :root {
   color-scheme: dark;
@@ -193,9 +193,11 @@ button:disabled { cursor: not-allowed; }
 .lobby .step { font-size: 2.3em; font-weight: 900; line-height: 1.45; }
 .lobby .step b { color: var(--orange); }
 .lobby .foot { grid-area: foot; align-self: center; display: grid; justify-items: center; gap: 0.8em; }
-.lobby .count { display: flex; align-items: baseline; gap: 0.35em; font-weight: 900; font-variant-numeric: tabular-nums; }
-.lobby .count span { font-size: 4.4em; line-height: 1; color: var(--orange); }
-.lobby .count small { font-size: 1.7em; color: #fff; }
+/* 已進場人數跟著 QR 大小等比例縮放（QR 拉大縮小時，比例不會跑掉） */
+.lobby .count { display: flex; align-items: baseline; gap: 0.35em; font-weight: 900; font-variant-numeric: tabular-nums;
+  font-size: calc(min(var(--qr, 19), 31) * 0.1em); }
+.lobby .count span { font-size: 3em; line-height: 1; color: var(--orange); }
+.lobby .count small { font-size: 1.15em; color: #fff; }
 .lobby .url { font-size: 1.1em; color: var(--muted); font-weight: 600; word-break: break-all; }
 .qr-box { width: calc(var(--qr, 19) * 1em); aspect-ratio: 1; padding: 1.2em; border-radius: 2.2em; background: #fff; }
 .qr-box svg { display: block; width: 100%; height: 100%; }
