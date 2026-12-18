@@ -1,6 +1,6 @@
-// 最後更新：2026-12-18 00:10（台北）
+// 最後更新：2026-12-18 21:01（台北）
 // 誰幫忙的：OpenBot／Claude
-// 修改摘要：兩格以上的題目沒人全對時，第一名改成答對最多格的人並標出幾格
+// 修改摘要：進場畫面改成左上、右上各一個 QR Code，中間大字「看我私訊」
 import { code, isRehearsal, sb, rpc, watchSession, store, $, $$, esc, secs, splitTitle, pickText } from "./shared.mjs?v=2";
 
 const KEY_STORE = `dmv:${code}:key`;
@@ -169,7 +169,7 @@ function render() {
   stage.dataset.side = !panel.hidden && prefs.panelMode === "side" ? "on" : "off";
   paintMarks(st.phase === "reveal" ? q?.slide_a : null);
 
-  if (st.phase === "lobby") { showSlide("cover.jpg"); drawQr(); }
+  if (st.phase === "lobby") { showSlide(null); drawQr(); }   // 進場畫面自己排版（左右兩個 QR、中間標題），不放封面圖
   else if (st.phase === "open") showSlide(q?.slide_q);
   else if (st.phase === "reveal") {
     showSlide(q?.slide_a);
@@ -309,6 +309,7 @@ function drawQr() {
   const qr = globalThis.qrcode(0, "M");
   qr.addData(url); qr.make();
   box.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
+  $("#qr2").innerHTML = box.innerHTML;   // 右邊放一個一樣的
 }
 
 const MEDALS = ["🥇", "🥈", "🥉"];
