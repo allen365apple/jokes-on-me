@@ -1,6 +1,6 @@
-// 最後更新：2026-12-18 21:01（台北）
+// 最後更新：2026-12-18 21:34（台北）
 // 誰幫忙的：OpenBot／Claude
-// 修改摘要：進場畫面改成左上、右上各一個 QR Code，中間大字「看我私訊」
+// 修改摘要：投影片預先載入失敗時自動重試，還是失敗才顯示紅字並寫出是哪幾題
 import { code, isRehearsal, sb, rpc, watchSession, store, $, $$, esc, secs, splitTitle, pickText } from "./shared.mjs?v=2";
 
 const KEY_STORE = `dmv:${code}:key`;
@@ -75,14 +75,19 @@ $("#gate-form").addEventListener("submit", async (e) => {
 const SLIDES_V = "20261217";   // 投影片換新圖時改這裡，瀏覽器才不會沿用舊圖
 const slideUrl = (name) => `./slides/${name}?v=${SLIDES_V}`;
 
+// 預先載入全部投影片。手機或場地網路偶爾會掉一兩張，失敗就自動重試（最多 4 次），還是不行才顯示紅字並寫出題號
 function preload() {
-  const names = ["cover.jpg", ...bank.flatMap((q) => [q.slide_q, q.slide_a])].filter(Boolean);
-  loaded = { done: 0, failed: 0, total: names.length };
-  for (const name of names) {
+  const list = [["封面", "cover.jpg"], ...bank.flatMap((q, i) => [[`Q${i + 1} 題目`, q.slide_q], [`Q${i + 1} 答案`, q.slide_a]])].filter((x) => x[1]);
+  loaded = { done: 0, failed: 0, total: list.length, bad: [] };
+  for (const [label, name] of list) {
     const img = new Image();
+    let tries = 0;
     img.decoding = "async";
     img.onload = () => { loaded.done++; hud(); };
-    img.onerror = () => { loaded.failed++; hud(); };
+    img.onerror = () => {
+      if (++tries < 4) return void setTimeout(() => { img.src = `${slideUrl(name)}&retry=${tries}`; }, 1500 * tries);
+      loaded.failed++; loaded.bad.push(label); hud();
+    };
     img.src = slideUrl(name);
     (preload.keep ??= []).push(img);            // 留住參照，瀏覽器才不會把圖丟掉
   }
@@ -366,7 +371,7 @@ function stepLabel() {
 function hud() {
   const parts = [isRehearsal ? `排練場 ${code}` : "", stepLabel(), "空白鍵 下一步・← 上一步・F 全螢幕・C 控制台・H 名單・[ ] 小視窗大小"];
   if (loaded.total && loaded.done + loaded.failed < loaded.total) parts.push(`投影片載入中 ${loaded.done}／${loaded.total}`);
-  else if (loaded.total) parts.push(loaded.failed ? `<span class="warn">投影片有 ${loaded.failed} 張載入失敗</span>` : `投影片 ${loaded.done} 張已載入`);
+  else if (loaded.total) parts.push(loaded.failed ? `<span class="warn">投影片載入失敗：${loaded.bad.join("、")}（重新整理再試）</span>` : `投影片 ${loaded.done} 張已載入`);
   if (!online) parts.push(`<span class="warn">連線中斷，重試中</span>`);
   $("#hud-text").innerHTML = parts.filter(Boolean).join("　｜　");
 }
