@@ -1,7 +1,7 @@
 /*
-  最後更新：2026-12-18 21:01（台北）
+  最後更新：2026-12-18 21:20（台北）
   誰幫忙的：OpenBot／Claude
-  修改摘要：進場畫面：左右兩個 QR Code、中間標題與人數
+  修改摘要：進場畫面：中間標題＋LINE 說明，已進場人數移到兩個 QR 下方
 */
 :root {
   color-scheme: dark;
@@ -175,17 +175,21 @@ button:disabled { cursor: not-allowed; }
 #stage[data-side="on"] > .marks { transform: scale(calc(1 - var(--panel-w, 22) / 100)); transform-origin: left center; }
 @media (prefers-reduced-motion: reduce) { .marks > i, .marks > svg { animation-duration: 0.01s !important; } }
 
-.lobby { position: absolute; inset: 0; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 2em; padding: 6em 4em 4em; }
+.lobby { position: absolute; inset: 0; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: auto 1fr;
+  grid-template-areas: "qrl mid qrr" "foot foot foot"; column-gap: 2em; padding: 5.5em 4em 3em; }
+.lobby #qr { grid-area: qrl; } .lobby #qr2 { grid-area: qrr; }
 .lobby .qr-box { width: min(calc(var(--qr, 30) * 1em), 31em); }   /* 左右兩個加中間標題要塞得下 */
-.lobby .mid { display: grid; justify-items: center; text-align: center; gap: 0.6em; padding-top: 1em; }
-.lobby-title { font-size: 5.2em; font-weight: 900; line-height: 1.05; letter-spacing: 0.04em; white-space: nowrap; }
-.lobby-title::after { content: ""; display: inline-block; width: 0.32em; height: 0.32em; margin-left: 0.18em; border-radius: 50%; background: var(--orange); vertical-align: 0.08em; }
-.lobby .step { font-size: 2.3em; font-weight: 900; line-height: 1.35; margin-bottom: 0.6em; }
+.lobby .mid { grid-area: mid; align-self: center; display: grid; justify-items: center; text-align: center; gap: 2.2em; }
+.lobby-title { font-size: 5.2em; font-weight: 900; line-height: 1; letter-spacing: 0.04em; white-space: nowrap; }
+.lobby-title::after { content: ""; display: inline-block; width: 0.3em; height: 0.3em; margin-left: 0.16em; border-radius: 50%; background: var(--orange); vertical-align: 0.06em; }
+.lobby .lead { font-size: 1.9em; font-weight: 700; line-height: 1.55; color: #cfcfcf; }
+.lobby .step { font-size: 2.3em; font-weight: 900; line-height: 1.45; }
 .lobby .step b { color: var(--orange); }
-.lobby .url { font-size: 1.1em; color: var(--muted); font-weight: 600; word-break: break-all; max-width: 100%; }
-.lobby .count-label { font-size: 2em; font-weight: 800; color: #ddd; }
-.lobby .count { font-size: 11em; font-weight: 900; line-height: 0.95; color: var(--orange); font-variant-numeric: tabular-nums; }
-.lobby .count small { font-size: 0.22em; color: #fff; margin-left: 0.3em; }
+.lobby .foot { grid-area: foot; align-self: center; display: grid; justify-items: center; gap: 0.8em; }
+.lobby .count { display: flex; align-items: baseline; gap: 0.35em; font-weight: 900; font-variant-numeric: tabular-nums; }
+.lobby .count span { font-size: 7em; line-height: 1; color: var(--orange); }
+.lobby .count small { font-size: 2.4em; color: #fff; }
+.lobby .url { font-size: 1.1em; color: var(--muted); font-weight: 600; word-break: break-all; }
 .qr-box { width: calc(var(--qr, 30) * 1em); aspect-ratio: 1; padding: 1.2em; border-radius: 2.2em; background: #fff; }
 .qr-box svg { display: block; width: 100%; height: 100%; }
 
