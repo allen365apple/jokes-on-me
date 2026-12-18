@@ -1,11 +1,11 @@
-// 最後更新：2026-12-18 21:54（台北）
+// 最後更新：2026-12-18 22:04（台北）
 // 誰幫忙的：OpenBot／Claude
-// 修改摘要：點畫面左半邊／右半邊翻上一步／下一步，手機往左滑下一步、往右滑上一步
+// 修改摘要：進場畫面兩個 QR 預設縮到約畫面高度 1/3，可以直接拖四個角縮放
 import { code, isRehearsal, sb, rpc, watchSession, store, $, $$, esc, secs, splitTitle, pickText } from "./shared.mjs?v=2";
 
 const KEY_STORE = `dmv:${code}:key`;
 const PREF_STORE = "dmv:screen:prefs";
-const DEFAULTS = { v: 8, offset: 0, qr: 30, panel: 1.8, panelW: 22, panelMode: "mini", panelPos: "tr", alpha: 0.86, maxNames: 30,
+const DEFAULTS = { v: 9, offset: 0, qr: 19, panel: 1.8, panelW: 22, panelMode: "mini", panelPos: "tr", alpha: 0.86, maxNames: 30,
   mini: 1.96, miniW: 12, miniPos: [74.1, 15.9],   // 柏文 2026-12-17 指定的預設位置與大小（投影畫面的百分比）
   miniAnim: true, emphasis: "marker", showWinner: true, showPanel: false, showBadge: true, badge: 1.5, joinUrl: "" };
 
@@ -15,6 +15,7 @@ if ((prefs.v || 0) < 4) prefs = { ...prefs, v: 4, miniW: 12, miniAnim: true };  
 if ((prefs.v || 0) < 6) prefs = { ...prefs, v: 6, panelMode: "mini", mini: DEFAULTS.mini, miniW: DEFAULTS.miniW, miniPos: [...DEFAULTS.miniPos] };
 if ((prefs.v || 0) < 7) prefs = { ...prefs, v: 7, showPanel: false };   // 柏文 2026-12-17：名次小視窗預設關閉，要看再按 H
 if ((prefs.v || 0) < 8) prefs = { ...prefs, v: 8, showWinner: true };   // 改成公布時左上角顯示第一名
+if ((prefs.v || 0) < 9) prefs = { ...prefs, v: 9, qr: DEFAULTS.qr };      // 柏文 2026-12-18：進場畫面兩個 QR 縮到約畫面高度 1/3
 // ↑ 名次一律回到右上角小視窗＋柏文指定的預設位置與大小（有電腦還記著舊的「放右側」擺法，投影片會被縮小）
 let key = null;
 let st = null;            // 目前場次狀態
@@ -242,6 +243,36 @@ panel.addEventListener("dblclick", () => {
   setPref("miniPos", [...DEFAULTS.miniPos]);
 });
 
+// 進場畫面的 QR Code：拖四個角直接縮放（兩個一起變），雙擊回到預設大小
+let qrDrag = null;
+for (const b of $$(".qr-box")) {
+  b.addEventListener("pointerdown", (e) => {
+    const corner = e.target.closest(".grip")?.dataset.corner;
+    if (!corner || e.button > 0) return;
+    e.preventDefault();
+    qrDrag = { corner, x: e.clientX, y: e.clientY, qr: Number(prefs.qr), em: parseFloat(getComputedStyle(stage).fontSize) };
+    b.setPointerCapture(e.pointerId);
+    b.classList.add("dragging");
+  });
+  b.addEventListener("pointermove", (e) => {
+    if (!qrDrag) return;
+    const sx = qrDrag.corner.includes("e") ? 1 : -1, sy = qrDrag.corner.includes("s") ? 1 : -1;
+    const grow = ((e.clientX - qrDrag.x) * sx + (e.clientY - qrDrag.y) * sy) / 2;   // 往外拉變大、往內推變小
+    prefs.qr = Math.round(clamp(qrDrag.qr + grow / qrDrag.em, 12, 31) * 2) / 2;
+    stage.style.setProperty("--qr", prefs.qr);
+  });
+  const end = () => {
+    if (!qrDrag) return;
+    qrDrag = null;
+    b.classList.remove("dragging");
+    store.set(PREF_STORE, prefs);
+    if (consoleOpen) syncPrefInputs();
+  };
+  b.addEventListener("pointerup", end);
+  b.addEventListener("pointercancel", end);
+  b.addEventListener("dblclick", () => setPref("qr", DEFAULTS.qr));
+}
+
 // 重播小視窗動畫（排練調整用）
 function replayPanel() {
   if (panel.hidden) return say("公布答案時才看得到小視窗");
@@ -315,6 +346,8 @@ function drawQr() {
   qr.addData(url); qr.make();
   box.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
   $("#qr2").innerHTML = box.innerHTML;   // 右邊放一個一樣的
+  const grips = ["nw", "ne", "sw", "se"].map((c) => `<span class="grip" data-corner="${c}"></span>`).join("");
+  for (const b of [box, $("#qr2")]) b.insertAdjacentHTML("beforeend", grips);
 }
 
 const MEDALS = ["🥇", "🥈", "🥉"];
@@ -442,7 +475,7 @@ function flashArrow(dir) {
 }
 function go(dir) { if (busy) return; flashArrow(dir); (dir > 0 ? next : back)(); }
 $("#viewport").addEventListener("pointerdown", (e) => {
-  if (!e.isPrimary || e.button > 0 || consoleOpen || !$("#gate").hidden || e.target.closest("#panel")) { tap = null; return; }
+  if (!e.isPrimary || e.button > 0 || consoleOpen || !$("#gate").hidden || e.target.closest("#panel, .qr-box")) { tap = null; return; }
   tap = { x: e.clientX, y: e.clientY, t: performance.now(), id: e.pointerId };
 });
 $("#viewport").addEventListener("pointercancel", () => { tap = null; });
@@ -572,7 +605,7 @@ function buildConsole() {
 
     ${section("screen", "畫面位置與 QR Code", `
       ${slider("offset", "上下位置", -80, 80, 1)}
-      ${slider("qr", "QR 大小", 16, 40, 1)}
+      ${slider("qr", "QR 大小", 12, 31, 0.5)}
       ${slider("badge", "作答人數大小", 1, 3.5, 0.1)}
       <p class="c-hint"><kbd>↑</kbd> <kbd>↓</kbd> 調上下位置、<kbd>Home</kbd> 歸位。設定記在這台電腦。</p>
       <div class="c-btns"><button id="c-defaults">畫面設定全部回預設</button></div>
